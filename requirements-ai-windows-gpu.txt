@@ -1,0 +1,2 @@
+# Windows NVIDIA GPU용 추가 런타임. macOS에는 필요하지 않다.
+-e .[ai,cuda]

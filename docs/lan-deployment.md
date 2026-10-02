@@ -1,0 +1,94 @@
+# 두 컴퓨터 LAN 구성
+
+## 역할과 데이터 흐름
+
+앱 컴퓨터는 GUI·오디오 캡처·녹음·대화 상태·선택 판정을 담당한다.
+AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 담당한다.
+앱 컴퓨터에는 CUDA, Ollama, faster-whisper가 필요 없다.
+
+    앱 PC: 마이크/루프백 → 캡처 → 원격 STT → 전사/대화 상태
+                                 ↓ LAN HTTP
+    AI PC: 추론 API → Whisper 또는 Qwen + knowledge_base
+                                 ↓ 결과
+    앱 PC: 답변/제안 → 오버레이 → 내 발화/클릭 선택
+
+원본 녹음은 앱 PC의 recordings/에 남는다. 서버는 요청 음성을 메모리에서 처리하고 저장하지 않는다.
+최근 최대 6개 발화와 회피할 제안 의도를 요청마다 보내므로 서버에 대화 세션을 공유할 필요가 없다.
+현재 마이크 테스트는 기존의 부분/최종 전사 경로를 원격 STT로 연결한다.
+통화 루프백의 자동 전사 연결은 기존 미구현 단계이며 이번 변경에서도 별도 후속 작업이다.
+
+## AI 컴퓨터 실행 (Windows PowerShell, Python 3.12 이상)
+
+두 컴퓨터에 저장소를 복사하고 프로젝트 루트에서 실행한다.
+AI PC에는 knowledge_base/도 함께 있어야 한다. 현재 구성은 저장소에서 editable 설치한다.
+
+~~~powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+ollama pull qwen2.5:3b-instruct-q4_K_M
+$env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임의값'
+.venv\Scripts\kta-ai.exe --host 0.0.0.0 --port 8765
+~~~
+
+Ollama는 AI PC에서 먼저 실행한다. 기본 주소는 http://127.0.0.1:11434 이다.
+Whisper는 첫 준비 요청에 large-v3-turbo를 적재하며 캐시에 없으면 모델을 내려받는다.
+Windows 방화벽에서 사설 LAN의 앱 PC 주소에 대해 TCP 8765 접근을 허용한다.
+Ollama 포트 11434는 LAN에 공개할 필요가 없다.
+AI PC의 IPv4 주소는 ipconfig로 확인하고 DHCP 예약으로 고정하는 편이 좋다.
+
+## 앱 컴퓨터 실행
+
+~~~powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-app.txt
+$env:KTA_AI_URL = 'http://192.168.0.10:8765'
+$env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임의값'
+.venv\Scripts\python.exe scripts\check_env.py --role app
+.venv\Scripts\kta.exe
+~~~
+
+192.168.0.10은 실제 AI PC 주소로 바꾼다. kta --ai-url로 주소를 지정할 수도 있다.
+토큰을 버전 관리 파일에 넣지 않는다. 환경 변수는 해당 PowerShell 세션에만 유지된다.
+같은 PC에서 개발할 때에도 AI 서버와 앱을 별도 프로세스로 실행한다.
+
+## 설정
+
+| 변수 | 실행 위치 | 기본값 |
+| --- | --- | --- |
+| KTA_AI_URL | 앱 | http://127.0.0.1:8765 |
+| KTA_AI_TOKEN | 양쪽 | 필수, 서버는 16자 이상 |
+| KTA_AI_TIMEOUT | 앱 | 120초 |
+| KTA_OLLAMA_URL | AI | http://127.0.0.1:11434 |
+| KTA_STT_DEVICE | AI | cuda |
+| KTA_STT_COMPUTE_TYPE | AI | float16 |
+
+CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8로 설정한다.
+서버 기본 바인딩은 localhost이며 LAN 사용은 --host로 명시한다.
+토큰 인증은 접근을 제한하지만 HTTP는 암호화하지 않는다. 이 구성은 신뢰할 수 있는 사설 LAN용이다.
+
+## API와 실패 처리
+
+모든 엔드포인트에 Authorization: Bearer <token>이 필요하다.
+응답은 api_version=1을 포함한다.
+
+| 경로 | 메서드 | 기능 |
+| --- | --- | --- |
+| /health | GET | 서비스 응답과 모델 준비 여부 |
+| /v1/prepare | POST | llm 또는 stt 모델 준비 |
+| /v1/llm | POST | answer, suggestions, reply |
+| /v1/stt | POST | base64로 인코딩한 little-endian float32 mono 16kHz 음성 전사 |
+
+최대 요청 크기는 3MB, 음성은 최대 30초다. 모델별 잠금으로 중복 적재와 동시 추론을 막고,
+서버는 최대 8개 연결만 처리한다. 초과 연결은 503을 반환한다.
+서버 준비 상태는 마지막 성공을 나타내며 /health 자체가 실제 모델 추론을 검사하지는 않는다.
+연결 실패·타임아웃은 화면에 오류를 표시하고 다음 입력에서 다시 연결한다.
+개발자 시뮬레이션을 켠 경우에만 기존 목업 응답을 허용한다.
+부분 전사는 누적 음성을 다시 전송하는 방식으로, 증분 스트리밍이나 자동 재전송은 사용하지 않는다.
+
+## 검증과 후속 작업
+
+앱 PC: scripts/check_env.py --role app으로 오디오 장치와 LAN API를 검사한다.
+AI PC: scripts/check_env.py --role ai --full로 GPU·Whisper·Ollama를 검사한다.
+마이크 테스트는 개발자 시뮬레이션을 켠 뒤 발화하여 부분·최종 전사와 선택 표시를 확인한다.
+실제 두 PC의 지연시간과 모델 동시 상주 VRAM은 해당 하드웨어에서 측정해야 한다.
+후속 단계는 루프백 자동 전사, 증분 스트리밍, 요청 취소와 모델별 지연시간 비교다.
