@@ -1,5 +1,7 @@
 # 두 컴퓨터 LAN 구성
 
+macOS/Windows 공용 배포와 모델 선택은 [플랫폼·모델 안내](models-and-platforms.md)를 참고한다.
+
 ## 역할과 데이터 흐름
 
 앱 컴퓨터는 GUI·오디오 캡처·녹음·대화 상태·선택 판정을 담당한다.
@@ -20,18 +22,18 @@ AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 �
 ## AI 컴퓨터 실행 (Windows PowerShell, Python 3.12 이상)
 
 두 컴퓨터에 저장소를 복사하고 프로젝트 루트에서 실행한다.
-AI PC에는 knowledge_base/도 함께 있어야 한다. 현재 구성은 저장소에서 editable 설치한다.
+AI PC에는 knowledge_base/도 함께 있어야 한다. 저장소 실행은 editable 설치하고 배포 ZIP은 공식 자료가 포함된 wheel로 설치한다.
 
 ~~~powershell
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+.venv\Scripts\python.exe -m pip install -r requirements-ai-windows-gpu.txt
 ollama pull qwen2.5:3b-instruct-q4_K_M
 $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임의값'
 .venv\Scripts\kta-ai.exe --host 0.0.0.0 --port 8765
 ~~~
 
 Ollama는 AI PC에서 먼저 실행한다. 기본 주소는 http://127.0.0.1:11434 이다.
-Whisper는 첫 준비 요청에 large-v3-turbo를 적재하며 캐시에 없으면 모델을 내려받는다.
+Whisper는 첫 준비 요청에 기본 small(또는 선택한 모델)을 적재하며 캐시에 없으면 모델을 내려받는다.
 Windows 방화벽에서 사설 LAN의 앱 PC 주소에 대해 TCP 8765 접근을 허용한다.
 Ollama 포트 11434는 LAN에 공개할 필요가 없다.
 AI PC의 IPv4 주소는 ipconfig로 확인하고 DHCP 예약으로 고정하는 편이 좋다.
@@ -59,8 +61,8 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 | KTA_AI_TOKEN | 양쪽 | 필수, 서버는 16자 이상 |
 | KTA_AI_TIMEOUT | 앱 | 120초 |
 | KTA_OLLAMA_URL | AI | http://127.0.0.1:11434 |
-| KTA_STT_DEVICE | AI | cuda |
-| KTA_STT_COMPUTE_TYPE | AI | float16 |
+| KTA_STT_DEVICE | AI | auto (Mac CPU, Windows 장치 탐지) |
+| KTA_STT_COMPUTE_TYPE | AI | auto (GPU float16, CPU int8) |
 
 CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8로 설정한다.
 서버 기본 바인딩은 localhost이며 LAN 사용은 --host로 명시한다.
@@ -76,6 +78,8 @@ CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8�
 | /health | GET | 서비스 응답과 모델 준비 여부 |
 | /v1/prepare | POST | llm 또는 stt 모델 준비 |
 | /v1/llm | POST | answer, suggestions, reply |
+| /v1/models | GET | 설치 모델·추천 목록·서버 설정 |
+| /v1/config | POST | LLM/STT 모델 전환 |
 | /v1/stt | POST | base64로 인코딩한 little-endian float32 mono 16kHz 음성 전사 |
 
 최대 요청 크기는 3MB, 음성은 최대 30초다. 모델별 잠금으로 중복 적재와 동시 추론을 막고,
