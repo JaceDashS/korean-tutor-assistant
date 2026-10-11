@@ -65,6 +65,7 @@ class ControlWindow(QWidget):
     overlay_on_top = Signal(bool)
     overlay_opacity = Signal(float)
     recording_toggled = Signal(bool)
+    listening_toggled = Signal(bool)
     developer_mode_toggled = Signal(bool)
     models_refresh_requested = Signal()
     models_apply_requested = Signal(str, str)
@@ -466,6 +467,17 @@ class ControlWindow(QWidget):
         row2.addStretch(1)
         lay.addLayout(row2)
 
+        row_listen = QHBoxLayout()
+        self.btn_listen = QPushButton("실시간 듣기 시작")
+        self.btn_listen.setCheckable(True)
+        self.btn_listen.toggled.connect(self._toggle_listening)
+        row_listen.addWidget(self.btn_listen)
+        self.lbl_listen = QLabel("듣지 않음 · 헤드폰 사용 권장")
+        self.lbl_listen.setWordWrap(True)
+        self.lbl_listen.setStyleSheet("color: gray; font-size: 11px;")
+        row_listen.addWidget(self.lbl_listen, 1)
+        lay.addLayout(row_listen)
+
         row3 = QHBoxLayout()
         self.btn_record = QPushButton("대화 녹음 시작")
         self.btn_record.setCheckable(True)
@@ -481,6 +493,31 @@ class ControlWindow(QWidget):
     def _on_opacity(self, value: int) -> None:
         self.lbl_op.setText(f"{value}%")
         self.overlay_opacity.emit(value / 100.0)
+
+    def _toggle_listening(self, enabled: bool) -> None:
+        self.btn_listen.setEnabled(False)
+        self.lbl_listen.setText("듣기 시작 중…" if enabled else "듣기 중지 중…")
+        self.listening_toggled.emit(enabled)
+
+    def set_listening(self, running: bool) -> None:
+        self.btn_listen.blockSignals(True)
+        self.btn_listen.setChecked(running)
+        self.btn_listen.blockSignals(False)
+        self.btn_listen.setEnabled(True)
+        self.btn_listen.setText("실시간 듣기 중지" if running else "실시간 듣기 시작")
+        self.lbl_listen.setText("상대·내 음성을 듣는 중" if running else "듣지 않음 · 헤드폰 사용 권장")
+
+    def set_listening_error(self, message: str) -> None:
+        # 시작 실패는 토글을 되돌리고, 듣는 중 생긴 장치·전사 오류는 상태를 유지한다.
+        if self.btn_listen.isChecked() and self.btn_listen.isEnabled():
+            self.lbl_listen.setText(f"듣기 경고: {message}")
+            return
+        self.btn_listen.blockSignals(True)
+        self.btn_listen.setChecked(False)
+        self.btn_listen.blockSignals(False)
+        self.btn_listen.setEnabled(True)
+        self.btn_listen.setText("실시간 듣기 시작")
+        self.lbl_listen.setText(f"듣기 실패: {message}")
 
     def _toggle_recording(self, enabled: bool) -> None:
         self.btn_record.setEnabled(False)

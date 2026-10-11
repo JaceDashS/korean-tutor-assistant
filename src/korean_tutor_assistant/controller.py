@@ -11,6 +11,7 @@ import weakref
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from . import mock_engine
+from .audio.live import LiveListener
 from .audio.mic_test import MicTestTask
 from .audio.recorder import SessionRecorder
 from .inference.client import InferenceClient, RemoteLlmEngine, RemoteSttEngine
@@ -87,6 +88,8 @@ class Controller(QObject):
     mic_test_state = Signal(bool)
     mic_test_status = Signal(str)
     mic_test_error = Signal(str)
+    listening_changed = Signal(bool)
+    listening_error = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -115,6 +118,12 @@ class Controller(QObject):
         self.recorder.started.connect(self.recording_started)
         self.recorder.finished.connect(self.recording_finished)
         self.recorder.error.connect(self.recording_error)
+        # 리스너 시그널은 캡처·전사 스레드에서 나오므로 메서드에 연결해 UI 스레드에서 처리한다.
+        self.listener = LiveListener(self.stt)
+        self.listener.partial.connect(self._on_live_partial)
+        self.listener.final.connect(self._on_live_final)
+        self.listener.error.connect(self.listening_error)
+        self.listener.running_changed.connect(self.listening_changed)
         self._llm_name = "LLM"
         self.llm_status.emit("서버 LLM 대기")
         self._prepare_llm()
@@ -182,8 +191,8 @@ class Controller(QObject):
         self._llm_pool.start(task)
 
     def apply_models(self, llm_model: str, stt_model: str) -> None:
-        if self._models_busy or self._mic_test_task is not None:
-            self.models_error.emit("마이크 테스트나 모델 전환이 끝난 뒤 다시 적용하세요.")
+        if self._models_busy or self._mic_test_task is not None or self.listener.is_running:
+            self.models_error.emit("실시간 듣기·마이크 테스트·모델 전환이 끝난 뒤 다시 적용하세요.")
             return
         self._models_busy = True
         self.models_busy.emit(True)
@@ -323,6 +332,9 @@ class Controller(QObject):
             return
         if self._models_busy:
             self.mic_test_error.emit("모델 전환이 끝난 뒤 테스트하세요.")
+            return
+        if self.listener.is_running:
+            self.mic_test_error.emit("실시간 듣기를 멈춘 뒤 테스트하세요.")
             return
 
         stop_event = threading.Event()
@@ -693,6 +705,27 @@ class Controller(QObject):
         self.suggestions_dropped.emit("초기화")
         self.state_changed.emit(self.conv.state.value)
 
+    # ── 실시간 듣기 ──────────────────────────────────────────
+    def start_listening(self) -> None:
+        if self._models_busy or self._mic_test_task is not None:
+            self.listening_error.emit("모델 전환이나 마이크 테스트가 끝난 뒤 시작하세요.")
+            return
+        # 시작에 실패하면 리스너가 listening_error로 이유를 알린다.
+        self.listener.start()
+
+    def stop_listening(self) -> None:
+        if not self.listener.stop():
+            self.listening_changed.emit(False)
+
+    def _on_live_partial(self, source: str, text: str) -> None:
+        self.submit_partial(source, text)
+
+    def _on_live_final(self, source: str, text: str) -> None:
+        if source == "them":
+            self.submit_partial(source, text, final=True)
+        else:
+            self.submit(source, text)
+
     # ── 세션 녹음 ────────────────────────────────────────────
     def start_recording(self) -> None:
         self.recorder.start()
@@ -704,6 +737,7 @@ class Controller(QObject):
         """앱 종료 전에 녹음 파일을 닫는다."""
         self._invalidate_llm()
         self.stop_microphone_test()
+        self.listener.stop(wait=True)
         self.recorder.stop(wait=True)
         self._llm_pool.waitForDone(3000)
         self._stt_pool.waitForDone(3000)

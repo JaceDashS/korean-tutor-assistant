@@ -1,8 +1,6 @@
 """AI 컴퓨터에서 실행하는 인증된 LAN 추론 API."""
 from __future__ import annotations
 import argparse
-import base64
-import binascii
 import hmac
 import json
 import logging
@@ -10,7 +8,7 @@ import os
 import threading
 from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from .protocol import API_VERSION, MAX_AUDIO_FRAMES, MAX_BODY_BYTES, SAMPLE_RATE, decode_context, decode_utterance
+from .protocol import API_VERSION, MAX_BODY_BYTES, SAMPLE_RATE, decode_audio, decode_context, decode_utterance
 
 from ..config import OLLAMA_HOST
 from .settings import ServerSettings, LLM_OPTIONS, STT_OPTIONS
@@ -139,21 +137,9 @@ class InferenceService:
         return {"result": [asdict(row) for row in result] if operation == "suggestions" else result}
 
     def transcribe(self, data):
-        import numpy as np
         if data.get("sample_rate") != SAMPLE_RATE or data.get("language") not in {None, "ko", "ja", "en"}:
             raise ValueError("invalid audio format or language")
-        encoded = data.get("audio")
-        if not isinstance(encoded, str) or len(encoded) > MAX_AUDIO_FRAMES * 4 * 4 // 3:
-            raise ValueError("invalid audio size")
-        try:
-            raw = base64.b64decode(encoded, validate=True)
-        except (ValueError, binascii.Error) as exc:
-            raise ValueError("invalid audio encoding") from exc
-        if not raw or len(raw) % 4 or len(raw) > MAX_AUDIO_FRAMES * 4:
-            raise ValueError("invalid float32 audio")
-        samples = np.frombuffer(raw, dtype="<f4").copy()
-        if not np.isfinite(samples).all():
-            raise ValueError("non-finite audio")
+        samples = decode_audio(data)
         with self.stt_lock:
             text, info = self._stt().transcribe(samples, language=data.get("language"))
             self.ready["stt"] = True

@@ -1,6 +1,5 @@
 """모델을 적재하지 않는 LAN 추론 클라이언트."""
 from __future__ import annotations
-import base64
 import json
 import os
 from types import SimpleNamespace
@@ -8,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler
 from ..models import Suggestion
-from .protocol import API_VERSION, SAMPLE_RATE, MAX_AUDIO_FRAMES, encode_utterance
+from .protocol import API_VERSION, SAMPLE_RATE, encode_audio, encode_utterance
 
 
 class InferenceError(RuntimeError):
@@ -96,12 +95,7 @@ class RemoteSttEngine:
         return self
 
     def transcribe(self, audio, language=None):
-        import numpy as np
-        samples = np.asarray(audio, dtype="<f4")
-        if samples.ndim != 1 or not 0 < samples.size <= MAX_AUDIO_FRAMES or not np.isfinite(samples).all():
-            raise ValueError("STT audio must be finite mono 16kHz samples, at most 30 seconds")
         result = self.client.request("/v1/stt", {
-            "audio": base64.b64encode(samples.tobytes()).decode("ascii"),
-            "sample_rate": SAMPLE_RATE, "language": language,
+            **encode_audio(audio), "sample_rate": SAMPLE_RATE, "language": language,
         })
         return result["text"], SimpleNamespace(**result["info"])

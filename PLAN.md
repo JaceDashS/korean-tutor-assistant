@@ -31,7 +31,8 @@
 | "자세히" | 세션 검색 + 10초 하드 상한·부분 답변 확정 | 같은 질문을 `detailed=True`(최대 320토큰)로 다시 요청 | 스트리밍·10초 상한 없음. Ollama 요청 타임아웃 45초 |
 | 답변 표시 | 토큰 스트리밍 | 완성 후 한 번에 표시 | |
 | 모델 실행 위치 | 앱 PC 로컬 | **AI PC의 HTTP API** (`inference.server`) | 앱은 `RemoteLlmEngine`·`RemoteSttEngine`만 사용 |
-| 실시간 오디오 | 루프백+마이크 상시 캡처, VAD, 상대 우선 큐 | **미구현.** 개발자 모드 마이크 테스트(`audio.mic_test`)와 세션 WAV 녹음(`audio.recorder`)만 있음 | 다음 큰 작업 |
+| 실시간 오디오 | 루프백+마이크 상시 캡처, Silero VAD, 상대 우선 큐 | 컨트롤 창 "실시간 듣기": 장치별 캡처 스레드 + **에너지 기반 발화 분할**(`audio.segmenter`) + 상대 우선 전사 큐·워커 1개(`audio.live`) | 앱 PC에 새 의존성 없음. 상대 발화는 0.8초마다 최근 6초 부분 전사로 미리보기 |
+| STT 전송 | — | **PCM16** base64(float32의 절반). 서버는 float32도 계속 받는다 | `protocol.encode_audio/decode_audio` |
 | 시뮬레이션 | `--simulate` 픽스처 주입 | 컨트롤 창 개발자 모드: 직접 입력 + LLM이 상대 응답 생성 | 회귀 검증은 `tests/`의 unittest |
 | 설정 | `config/default.yaml` + pydantic-settings | `config.py` 기본값 상수 + `KTA_*` 환경 변수 | 서버 설정은 `inference.settings.ServerSettings` |
 | LLM 요청 정리 | — | 요청 채널(answer/suggestions/reply)별로 오래된 결과를 버린다. 질문 답변은 대기 중인 제안을 무효화하지만 그 반대는 아니다 | `controller._run_llm` |
@@ -447,7 +448,7 @@ korean-tutor-assistant/
 │  ├─ config.py           # 모델·Ollama 기본값(단일 출처)
 │  ├─ mock_engine.py      # 개발자 모드 전용 목업 응답
 │  ├─ logging_setup.py, cuda_dll.py
-│  ├─ audio/              # devices(장치 선택), mic_test(개발자 마이크 테스트), recorder(세션 WAV)
+│  ├─ audio/              # devices(장치 선택), live(실시간 듣기·전사 큐), segmenter(발화 분할), mic_test, recorder(세션 WAV)
 │  ├─ inference/          # AI PC HTTP API: server, client, protocol, settings, ollama_admin
 │  ├─ llm/ollama_engine.py      # AI PC에서 실행되는 Ollama 프롬프트·호출
 │  ├─ stt/faster_whisper_engine.py
@@ -645,7 +646,7 @@ P4 이후 픽스처가 쌓이면 `pytest`로 묶어 **분류 정확도를 회귀
 | 기록 | 텍스트 jsonl은 유지하고, 사용자가 시작한 세션만 양방향 WAV로 저장 |
 | 이름 | 폴더·리모트·패키지 모두 `korean-tutor-assistant` |
 
-**현재 액션** (2026-10-11): 실시간 오디오 경로(루프백·마이크 상시 캡처, VAD 발화 분할, 상대 우선 큐, 증분 전사 전송)를 구현한다.
+**현재 액션** (2026-10-11): 실시간 듣기를 실제 통화·두 PC 환경에서 검증하고 발화 분할 임계값을 실측으로 조정한다.
 
 ---
 

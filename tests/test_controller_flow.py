@@ -139,5 +139,37 @@ class ControllerFlowTests(unittest.TestCase):
         self.assertEqual(suggestions, [])
 
 
+    def test_live_final_from_me_resolves_pending_suggestion(self) -> None:
+        controller = self._controller()
+        self._offer(controller)
+        resolved: list[int] = []
+        controller.selection_resolved.connect(lambda index, _score, _text: resolved.append(index))
+
+        controller._on_live_final("me", "부산에서 무엇을 먹었어요?")
+
+        self.assertEqual(resolved, [1])
+        self.assertEqual(controller.conv.state, State.AWAITING_REPLY)
+
+    def test_live_final_from_counterpart_requests_suggestions(self) -> None:
+        controller = self._controller()
+        channels: list[str] = []
+        controller._run_llm = lambda *_args, channel="suggestions", **_kw: channels.append(channel)
+
+        controller._on_live_final("them", "지난 주말에 부산에 다녀왔는데 정말 좋았어요")
+
+        self.assertEqual(channels, ["suggestions"])
+
+    def test_listening_is_refused_while_models_switch(self) -> None:
+        controller = self._controller()
+        controller._models_busy = True
+        errors: list[str] = []
+        controller.listening_error.connect(errors.append)
+
+        controller.start_listening()
+
+        self.assertTrue(errors)
+        self.assertFalse(controller.listener.is_running)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -68,6 +68,12 @@ def _wire(controller, overlay, control) -> None:
         lambda enabled: controller.start_recording()
         if enabled else controller.stop_recording()
     )
+    control.listening_toggled.connect(
+        lambda enabled: controller.start_listening()
+        if enabled else controller.stop_listening()
+    )
+    controller.listening_changed.connect(control.set_listening)
+    controller.listening_error.connect(control.set_listening_error)
     controller.recording_started.connect(control.set_recording_started)
     controller.recording_finished.connect(control.set_recording_finished)
     controller.recording_error.connect(control.set_recording_error)

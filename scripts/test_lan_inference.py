@@ -84,10 +84,25 @@ class LanInferenceTests(unittest.TestCase):
         text, info = engine.transcribe(audio, "ja")
         self.assertEqual(text, "안녕하세요")
         self.assertEqual(info.language, "ja")
-        np.testing.assert_array_equal(self.stt.audio, audio)
+        np.testing.assert_allclose(self.stt.audio, audio, atol=1 / 32767)
         for invalid in [np.zeros((4, 2)), np.array([np.nan]), np.zeros(480001), np.array([])]:
             with self.assertRaises(ValueError):
                 engine.transcribe(invalid)
+
+    def test_legacy_float32_audio_is_still_accepted(self):
+        audio = np.array([0.25, -0.5], dtype="<f4")
+        result = self.client.request("/v1/stt", {
+            "audio": base64.b64encode(audio.tobytes()).decode(), "sample_rate": 16000,
+        })
+        self.assertEqual(result["text"], "안녕하세요")
+        np.testing.assert_array_equal(self.stt.audio, audio)
+
+    def test_pcm16_payload_is_half_the_float32_size(self):
+        from korean_tutor_assistant.inference.protocol import encode_audio
+        audio = np.zeros(16000, dtype=np.float32)
+        payload = encode_audio(audio)
+        self.assertEqual(payload["encoding"], "pcm16")
+        self.assertLess(len(payload["audio"]), len(base64.b64encode(audio.tobytes())) * 0.6)
 
     def test_malformed_audio_and_context_are_rejected(self):
         for payload in [
@@ -95,6 +110,8 @@ class LanInferenceTests(unittest.TestCase):
             {"audio": "YQ==", "sample_rate": 16000},
             {"audio": base64.b64encode(np.array([np.inf], dtype="<f4")).decode(), "sample_rate": 16000},
             {"audio": "AAAAAA==", "sample_rate": 48000},
+            {"audio": "YQ==", "sample_rate": 16000, "encoding": "pcm16"},
+            {"audio": "AAAA", "sample_rate": 16000, "encoding": "mp3"},
         ]:
             with self.assertRaises(InferenceError):
                 self.client.request("/v1/stt", payload)

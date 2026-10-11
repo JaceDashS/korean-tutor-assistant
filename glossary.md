@@ -33,3 +33,17 @@
 - Definition: 제안 하나가 담는 짧은 대화 방향(예: "무슨 음식", "다음 계획"). 화면에는 핵심어로 표시하고, 내 발화와는 슬롯의 대조 표현으로 맞춘다.
 - Code: `Suggestion.text`, `Suggestion.intent`, `Suggestion.match_terms`.
 - Avoid: "제안 문장"(초기 설계의 완성 문장형 제안과 구분).
+
+## 실시간 듣기
+- Definition: 상대 입력(루프백·가상 입력)과 내 마이크를 계속 캡처해 발화가 끝날 때마다 전사하는 모드. 컨트롤 창 토글로 켜고 끈다.
+- Code: `LiveListener`, `Controller.start_listening`, `ControlWindow.btn_listen`.
+- Avoid: "마이크 테스트"(개발자 모드의 한 발화 전사와 구분).
+
+## 발화 분할
+- Definition: 연속 오디오에서 소리 크기와 적응형 소음 바닥으로 한 발화의 시작과 끝을 찾는 처리. 진행 중에는 최근 구간으로 부분 구간을 만든다.
+- Code: `UtteranceSegmenter`, `Segment`.
+- Avoid: "VAD 모델"(현재는 모델을 쓰지 않는다).
+
+## 전사 큐
+- Definition: 발화 구간을 STT 워커 하나로 보내는 우선순위 큐. 상대 최종 > 상대 부분 > 내 최종 순이며, 오래된 부분 구간은 새 구간이 대신한다.
+- Code: `TranscriptionQueue`, `job_priority`.
