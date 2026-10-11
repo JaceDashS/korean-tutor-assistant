@@ -1,0 +1,714 @@
+"""파이프라인 오케스트레이션 — UI에서 분리된 상태 기계."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import logging
+from typing import Any
+import threading
+import weakref
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+
+from . import mock_engine
+from .audio.mic_test import MicTestTask
+from .audio.recorder import SessionRecorder
+from .inference.client import InferenceClient, RemoteLlmEngine, RemoteSttEngine
+from .models import MatchCandidate, SelectionReport, State, Suggestion, Utterance
+from .state import (
+    MATCH_THRESHOLD,
+    ConversationState,
+    apply_penalties,
+    avoid_intents,
+    explain_match,
+    first_substring_match,
+)
+from .suggestions import (
+    complete_suggestions,
+    is_meaningful_partial,
+    partial_matches_final,
+    predict_core_suggestions,
+)
+from .triage import triage
+
+
+logger = logging.getLogger(__name__)
+
+# LLM 요청 채널. 질문 답변은 끼어든 제안·시뮬레이션 응답을 무효화하지만,
+# 제안 요청은 앞선 답변을 무효화하지 않는다.
+LLM_CHANNELS = ("answer", "suggestions", "reply")
+_LLM_SUPERSEDES = {
+    "answer": ("answer", "suggestions", "reply"),
+    "suggestions": ("suggestions",),
+    "reply": ("reply",),
+}
+
+
+class _TaskSignals(QObject):
+    result = Signal(object)
+    error = Signal(str)
+
+
+class _Task(QRunnable):
+    def __init__(self, operation: Callable[[], Any]) -> None:
+        super().__init__()
+        self.operation = operation
+        self.signals = _TaskSignals()
+
+    def run(self) -> None:
+        try:
+            self.signals.result.emit(self.operation())
+        except Exception as exc:
+            self.signals.error.emit(f"{type(exc).__name__}: {exc}")
+
+
+class Controller(QObject):
+    transcript_added = Signal(object)          # Utterance
+    answer_ready = Signal(object, str)         # Utterance, 답변 텍스트
+    suggestions_ready = Signal(object, list)   # Utterance(맥락), list[Suggestion]
+    partial_suggestions_ready = Signal(object, list)  # 부분 전사 미리보기
+    partial_suggestions_cleared = Signal()
+    suggestion_chosen = Signal(object, float)  # Suggestion, 매칭 점수
+    selection_resolved = Signal(int, float, str)  # 1~3 제안, 4=그 외, 점수, 표시명
+    selection_explained = Signal(object)       # SelectionReport — 판정 근거
+    suggestions_dropped = Signal(str)          # 사유
+    state_changed = Signal(str)
+    recording_started = Signal(str)            # 세션 디렉터리
+    recording_finished = Signal(object)        # RecordingSummary
+    recording_error = Signal(str)
+    llm_status = Signal(str)
+    llm_error = Signal(str)
+    stt_status = Signal(str)
+    stt_error = Signal(str)
+    model_catalog_ready = Signal(object)
+    model_settings_ready = Signal(object)
+    models_error = Signal(str)
+    models_busy = Signal(bool)
+    mic_test_state = Signal(bool)
+    mic_test_status = Signal(str)
+    mic_test_error = Signal(str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.conv = ConversationState()
+        self.last_question: Utterance | None = None
+        self.last_counterpart: Utterance | None = None
+        self.developer_mode = False
+        client = InferenceClient()
+        self.ai_client = client
+        self._models_busy = False
+        self.llm = RemoteLlmEngine(client)
+        self._llm_pool = QThreadPool(self)
+        self._llm_pool.setMaxThreadCount(1)
+        self._tasks: set[_Task] = set()
+        self._llm_generation = dict.fromkeys(LLM_CHANNELS, 0)
+        self._partial_revision = 0
+        self._partial_preview_text = ""
+        self._partial_preview: list[Suggestion] = []
+        self._mic_test_task: MicTestTask | None = None
+        self._mic_test_stop: threading.Event | None = None
+        self._mic_test_source = "me"
+        self.stt = RemoteSttEngine(client)
+        self._stt_pool = QThreadPool(self)
+        self._stt_pool.setMaxThreadCount(1)
+        self.recorder = SessionRecorder()
+        self.recorder.started.connect(self.recording_started)
+        self.recorder.finished.connect(self.recording_finished)
+        self.recorder.error.connect(self.recording_error)
+        self._llm_name = "LLM"
+        self.llm_status.emit("서버 LLM 대기")
+        self._prepare_llm()
+        self._prepare_stt()
+
+    def _prepare_llm(self) -> None:
+        """서버 LLM을 워커에서 한 번 호출해 첫 실제 요청을 빠르게 한다."""
+        task = _Task(lambda: (self.llm.warm_up(), self.ai_client.health())[1])
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def on_ready(_result: Any) -> None:
+            self._release_task(task_ref)
+            if isinstance(_result, dict) and "settings" in _result:
+                self._remember_llm(_result["settings"])
+                self.model_settings_ready.emit(_result["settings"])
+            self.llm_status.emit(f"서버 {self._llm_name} 준비 완료")
+
+        def on_error(message: str) -> None:
+            self._release_task(task_ref)
+            self.llm_error.emit(message)
+
+        task.signals.result.connect(on_ready)
+        task.signals.error.connect(on_error)
+        self.llm_status.emit(f"AI 서버 · {self._llm_name} 준비 중")
+        self._llm_pool.start(task)
+
+    def _prepare_stt(self) -> None:
+        """Whisper 모델을 UI 스레드를 막지 않고 미리 적재한다."""
+        task = _Task(self.stt.load)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def on_ready(_engine: Any) -> None:
+            self._release_task(task_ref)
+            self.stt_status.emit("서버 STT 준비 완료")
+
+        def on_error(message: str) -> None:
+            self._release_task(task_ref)
+            self.stt_error.emit(message)
+
+        task.signals.result.connect(on_ready)
+        task.signals.error.connect(on_error)
+        self.stt_status.emit("AI 서버 · Whisper STT 준비 중")
+        self._stt_pool.start(task)
+
+    def refresh_models(self) -> None:
+        task = _Task(self.ai_client.models)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def ready(catalog: Any) -> None:
+            self._release_task(task_ref)
+            self.model_catalog_ready.emit(catalog)
+
+        def error(message: str) -> None:
+            self._release_task(task_ref)
+            self.models_error.emit(message)
+
+        task.signals.result.connect(ready)
+        task.signals.error.connect(error)
+        self._llm_pool.start(task)
+
+    def apply_models(self, llm_model: str, stt_model: str) -> None:
+        if self._models_busy or self._mic_test_task is not None:
+            self.models_error.emit("마이크 테스트나 모델 전환이 끝난 뒤 다시 적용하세요.")
+            return
+        self._models_busy = True
+        self.models_busy.emit(True)
+        self.reset()
+
+        def operation() -> Any:
+            self.ai_client.configure(llm_model, stt_model)
+            self.llm.warm_up()
+            self.stt.load()
+            return self.ai_client.models()
+
+        task = _Task(operation)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def finish() -> None:
+            self._release_task(task_ref)
+            self._models_busy = False
+            self.models_busy.emit(False)
+
+        def ready(catalog: Any) -> None:
+            finish()
+            if isinstance(catalog, dict) and "settings" in catalog:
+                self._remember_llm(catalog["settings"])
+            self.model_catalog_ready.emit(catalog)
+            self.llm_status.emit(f"서버 {self._llm_name} 준비 완료")
+            self.stt_status.emit("서버 STT 준비 완료")
+
+        def error(message: str) -> None:
+            finish()
+            self.models_error.emit(message)
+            self.refresh_models()
+
+        task.signals.result.connect(ready)
+        task.signals.error.connect(error)
+        self.llm_status.emit("모델 전환 중")
+        self._llm_pool.start(task)
+
+    def _remember_llm(self, settings: Any) -> None:
+        """상태 문구에 쓸 모델명을 서버가 알려 준 설정에서 가져온다."""
+        name = settings.get("llm_model") if isinstance(settings, dict) else None
+        if isinstance(name, str) and name:
+            self._llm_name = name
+
+    def _release_task(self, task_ref: weakref.ReferenceType[_Task]) -> None:
+        task = task_ref()
+        if task is not None:
+            self._tasks.discard(task)
+
+    def _invalidate_llm(self, channels: tuple[str, ...] = LLM_CHANNELS) -> None:
+        for channel in channels:
+            self._llm_generation[channel] += 1
+
+    def _run_llm(
+        self,
+        operation: Callable[[], Any],
+        fallback: Callable[[], Any],
+        on_success: Callable[[Any], None],
+        *,
+        channel: str = "suggestions",
+    ) -> None:
+        """LAN 호출을 워커에서 실행하고 개발자 모드에만 목업을 허용한다.
+
+        결과는 같은 채널의 더 새로운 요청이 있으면 버린다. 뒤에 들어온
+        제안 요청이 앞선 질문의 답변을 무효화하지 않도록 채널을 나눈다.
+        """
+        if self._models_busy:
+            self.llm_error.emit("모델 전환이 끝난 뒤 다시 입력하세요.")
+            return
+        self._invalidate_llm(_LLM_SUPERSEDES[channel])
+        request_id = (channel, self._llm_generation[channel])
+        task = _Task(operation)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def on_result(result: Any) -> None:
+            self._release_task(task_ref)
+            self._on_llm_result(request_id, result, on_success)
+
+        def on_error(message: str) -> None:
+            self._release_task(task_ref)
+            self._on_llm_error(request_id, message, fallback, on_success)
+
+        task.signals.result.connect(on_result)
+        task.signals.error.connect(on_error)
+        self.llm_status.emit(f"{self._llm_name} 처리 중")
+        self._llm_pool.start(task)
+
+    def _is_current(self, request_id: tuple[str, int]) -> bool:
+        channel, generation = request_id
+        return self._llm_generation[channel] == generation
+
+    def _on_llm_result(
+        self,
+        request_id: tuple[str, int],
+        result: Any,
+        on_success: Callable[[Any], None],
+    ) -> None:
+        if not self._is_current(request_id):
+            return
+        self.llm_status.emit(f"{self._llm_name} 사용")
+        on_success(result)
+
+    def _on_llm_error(
+        self,
+        request_id: tuple[str, int],
+        message: str,
+        fallback: Callable[[], Any],
+        on_success: Callable[[Any], None],
+    ) -> None:
+        if not self._is_current(request_id):
+            return
+        self.llm_error.emit(message)
+        if self.developer_mode:
+            self.llm_status.emit("AI 연결 오류 → 개발자 목업")
+            logger.warning("development fallback request_id=%s", request_id)
+            on_success(fallback())
+        else:
+            self.llm_status.emit("AI 서버 연결/추론 오류")
+            self.conv.discard()
+            self.suggestions_dropped.emit("AI 서버 연결을 확인하세요.")
+            self.state_changed.emit(self.conv.state.value)
+
+    def set_developer_mode(self, enabled: bool) -> None:
+        self.developer_mode = enabled
+        if not enabled:
+            self.stop_microphone_test()
+
+    def start_microphone_test(self, source: str = "me") -> None:
+        """개발자 모드에서 마이크 발화를 현재 파이프라인으로 보낸다."""
+        if not self.developer_mode:
+            self.mic_test_error.emit("개발자 시뮬레이션을 먼저 켜 주세요.")
+            return
+        if self._mic_test_task is not None:
+            return
+        if self._models_busy:
+            self.mic_test_error.emit("모델 전환이 끝난 뒤 테스트하세요.")
+            return
+
+        stop_event = threading.Event()
+        task = MicTestTask(self.stt, stop_event)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+        self._mic_test_task = task
+        self._mic_test_stop = stop_event
+        self._mic_test_source = source if source in {"me", "them"} else "me"
+
+        def on_partial(text: str) -> None:
+            if self._mic_test_source == "them":
+                self.submit_partial("them", text)
+            self.mic_test_status.emit(f"마이크 중간 전사: {text}")
+
+        def on_finished(text: str) -> None:
+            self._release_task(task_ref)
+            self._mic_test_task = None
+            self._mic_test_stop = None
+            self.mic_test_state.emit(False)
+            self.mic_test_status.emit("마이크 테스트 대기")
+            if not text:
+                return
+            if self._mic_test_source == "them":
+                self.submit_partial("them", text, final=True)
+            else:
+                self.submit("me", text)
+
+        def on_error(message: str) -> None:
+            self._release_task(task_ref)
+            self._mic_test_task = None
+            self._mic_test_stop = None
+            self.mic_test_state.emit(False)
+            self.mic_test_error.emit(message)
+
+        task.signals.partial.connect(on_partial)
+        task.signals.finished.connect(on_finished)
+        task.signals.error.connect(on_error)
+        self.mic_test_state.emit(True)
+        self.mic_test_status.emit("마이크 테스트 중 · 말한 뒤 중지하세요")
+        self._stt_pool.start(task)
+
+    def stop_microphone_test(self) -> None:
+        """녹음을 멈추고 마지막 전사를 처리하게 한다."""
+        if self._mic_test_stop is None:
+            return
+        self._mic_test_stop.set()
+        self.mic_test_status.emit("마지막 발화를 처리하는 중…")
+
+    def _context_snapshot(self) -> tuple[Utterance, ...]:
+        return tuple(self.conv.thread.window)
+
+    # ── 입구: 음성이든 시뮬레이션이든 여기로 합류한다 ──────────
+    def submit(
+        self,
+        source: str,
+        text: str,
+        *,
+        preview_suggestions: list[Suggestion] | None = None,
+    ) -> None:
+        text = text.strip()
+        if not text:
+            return
+        if preview_suggestions is None and source == "them":
+            if partial_matches_final(self._partial_preview_text, text):
+                preview_suggestions = list(self._partial_preview)
+        self._clear_partial_preview()
+        kind, lang = triage(text)
+        utt = Utterance(source=source, text=text, lang=lang, kind=kind)  # type: ignore[arg-type]
+        self.transcript_added.emit(utt)
+        self.conv.thread.remember(utt)
+        if utt.source == "them":
+            self.last_counterpart = utt
+            self.conv.thread.advance_turn()
+        self._route(utt, preview_suggestions=preview_suggestions)
+        self.state_changed.emit(self.conv.state.value)
+
+    def submit_partial(self, source: str, text: str, *, final: bool = False) -> None:
+        """Whisper 중간 전사를 받아 선택지만 미리 표시한다.
+
+        부분 전사는 전사 목록과 대화 상태에 기록하지 않는다. 최종 전사가
+        들어오면 ``submit``으로 합류해 한 번만 기록하고 선택을 활성화한다.
+        """
+        text = text.strip()
+        if not text:
+            return
+        if final:
+            preview = (
+                list(self._partial_preview)
+                if source == "them"
+                and partial_matches_final(self._partial_preview_text, text)
+                else None
+            )
+            self._clear_partial_preview()
+            self.submit(source, text, preview_suggestions=preview)
+            return
+
+        self._partial_revision += 1
+        if source != "them":
+            self._clear_partial_preview()
+            return
+        if text == self._partial_preview_text:
+            return
+        kind, lang = triage(text)
+        if kind != "chat" or not is_meaningful_partial(text):
+            self._clear_partial_preview()
+            return
+
+        self._partial_preview_text = text
+        self._partial_preview = predict_core_suggestions(
+            text, lang, penalty=self.conv.thread.penalty,
+        )
+        preview_utt = Utterance(source="them", text=text, lang=lang, kind="chat")
+        self.partial_suggestions_ready.emit(preview_utt, self._partial_preview)
+
+    def _clear_partial_preview(self) -> None:
+        if not self._partial_preview_text and not self._partial_preview:
+            return
+        self._partial_revision += 1
+        self._partial_preview_text = ""
+        self._partial_preview = []
+        self.partial_suggestions_cleared.emit()
+
+    def _route(
+        self,
+        utt: Utterance,
+        *,
+        preview_suggestions: list[Suggestion] | None = None,
+    ) -> None:
+        if self.conv.expired():
+            self.conv.discard()
+            self.suggestions_dropped.emit("90초 경과 — 제안 만료")
+
+        if utt.source == "me":
+            self._handle_me(utt)
+            return
+
+        if utt.kind == "noise":
+            return
+        if utt.kind == "question":
+            # 질문에는 답변만. 제안은 내지 않는다.
+            self.last_question = utt
+            conversation_context = self._context_snapshot()
+            self._run_llm(
+                lambda: self.llm.answer(utt, conversation_context=conversation_context),
+                lambda: mock_engine.make_answer(
+                    utt,
+                    conversation_context=conversation_context,
+                ),
+                lambda answer: self.answer_ready.emit(utt, answer),
+                channel="answer",
+            )
+            return
+
+        # chat → 제안. 최종 전사에 대응하는 부분 예측이 있으면 즉시 확정한다.
+        if preview_suggestions:
+            self._offer_suggestions(utt, preview_suggestions)
+            return
+
+        # chat → 제안. AWAITING_REPLY였다면 이 응답이 갈래 맥락으로 들어간다.
+        conversation_context = self._context_snapshot()
+        avoid = avoid_intents(self.conv.thread)
+        self._run_llm(
+            lambda: self.llm.suggestions(
+                utt, conversation_context=conversation_context, avoid=avoid,
+            ),
+            lambda: mock_engine.make_suggestions(utt.lang, text=utt.text),
+            lambda suggestions: self._offer_suggestions(utt, suggestions),
+            channel="suggestions",
+        )
+
+    def _offer_suggestions(self, utt: Utterance, suggestions: list[Suggestion]) -> None:
+        # 어느 경로로 만들어졌든 화면에 나가기 직전에 한 번 더 감점 순서를
+        # 적용한다. LLM이 회피 지시를 어겨도 여기서 막힌다.
+        raw = list(suggestions or [])
+        completed = complete_suggestions(raw, utt.text, utt.lang)
+        logger.info(
+            "suggestions offer source=%s utterance=%r raw_count=%d raw=%s "
+            "completed_count=%d completed=%s",
+            utt.source,
+            utt.text,
+            len(raw),
+            [item.text for item in raw],
+            len(completed),
+            [item.text for item in completed],
+        )
+        pending = apply_penalties(completed, self.conv.thread)
+        logger.info(
+            "suggestions pending indices=%s labels=%s penalties=%s",
+            [item.index for item in pending],
+            [item.text for item in pending],
+            [item.penalty for item in pending],
+        )
+        self.conv.offer(pending)
+        self.suggestions_ready.emit(utt, self.conv.pending)
+        self.state_changed.emit(self.conv.state.value)
+
+    def _handle_me(self, utt: Utterance) -> None:
+        """내 발화는 제안 매칭과 맥락 기록에만 쓴다. 답변을 만들지 않는다."""
+        if self.conv.state is not State.SUGGESTED:
+            return
+        report = explain_match(utt.text, self.conv.pending)
+        chosen = next(
+            (item for item in self.conv.pending if item.index == report.chosen_index),
+            None,
+        )
+        logger.info(
+            "selection said=%r chosen=%d text=%r score=%.3f substring=%r candidates=%s",
+            utt.text,
+            report.chosen_index,
+            report.chosen_text,
+            report.score,
+            first_substring_match(utt.text, chosen) if chosen else None,
+            [(item.suggestion.index, item.suggestion.text, round(item.score, 3))
+             for item in report.candidates],
+        )
+        self.selection_explained.emit(report)
+        self._complete_selection(
+            report.chosen_index, report.score, report.chosen_text, utt,
+        )
+
+    def _complete_selection(
+        self,
+        index: int,
+        score: float,
+        display_text: str,
+        user_utterance: Utterance | None = None,
+    ) -> None:
+        if index == 4:
+            selected = Suggestion(4, "그 외", "제안과 다른 내용")
+        else:
+            selected = next(
+                (item for item in self.conv.pending if item.index == index),
+                None,
+            )
+            if selected is None:
+                return
+
+        self.conv.choose(selected)
+        if index != 4:
+            self.suggestion_chosen.emit(selected, score)
+        self.selection_resolved.emit(index, score, display_text)
+
+        if self.developer_mode:
+            if user_utterance is None:
+                lang = self.last_counterpart.lang if self.last_counterpart else "ko"
+                user_utterance = Utterance(
+                    source="me",
+                    text=display_text,
+                    lang=lang,
+                    kind="chat",
+                )
+                self.transcript_added.emit(user_utterance)
+                self.conv.thread.remember(user_utterance)
+            self._generate_developer_response(user_utterance)
+
+    def _generate_developer_response(self, user_utterance: Utterance) -> None:
+        context = self.last_counterpart
+        if context is None:
+            return
+        conversation_context = self._context_snapshot()
+        self._run_llm(
+            lambda: self.llm.reply(
+                context,
+                user_utterance.text,
+                conversation_context=conversation_context,
+            ),
+            lambda: mock_engine.make_reply(context, user_utterance.text),
+            lambda text: self._accept_developer_response(context, text),
+            channel="reply",
+        )
+
+    def _accept_developer_response(self, context: Utterance, text: str) -> None:
+        text = str(text).strip()
+        if not text:
+            return
+        response = Utterance(
+            source="them",
+            text=text,
+            lang=context.lang,
+            kind="chat",
+            developer_generated=True,
+        )
+        self.last_counterpart = response
+        self.transcript_added.emit(response)
+        self.conv.thread.remember(response)
+        # 자동 상대 응답 뒤에는 모델을 한 번 더 호출하지 않고 핵심 슬롯을
+        # 즉시 계산해, 시뮬레이션에서도 불필요한 대기시간을 없앤다.
+        self._offer_suggestions(response, predict_core_suggestions(
+            response.text, response.lang, penalty=self.conv.thread.penalty,
+        ))
+
+    # ── 클릭으로 고르기 ──────────────────────────────────────
+    def pick(self, index: int) -> None:
+        if self.conv.state is not State.SUGGESTED:
+            return
+        if index == 4:
+            self._explain_click(4, "그 외")
+            self._complete_selection(4, 1.0, "그 외")
+            self.state_changed.emit(self.conv.state.value)
+            return
+        for s in self.conv.pending:
+            if s.index == index:
+                self._explain_click(s.index, s.text)
+                self._complete_selection(s.index, 1.0, s.text)
+                self.state_changed.emit(self.conv.state.value)
+                return
+
+    def _explain_click(self, index: int, text: str) -> None:
+        """클릭 선택도 같은 판정 화면에 남긴다. 대조 없이 확정된 것임을 밝힌다."""
+        self.selection_explained.emit(SelectionReport(
+            said=f"(클릭) {text}",
+            chosen_index=index,
+            chosen_text=text,
+            score=1.0,
+            threshold=MATCH_THRESHOLD,
+            candidates=tuple(
+                MatchCandidate(item, 1.0 if item.index == index else 0.0)
+                for item in self.conv.pending
+            ),
+            via="click",
+        ))
+
+    def promote_to_question(self, text: str) -> None:
+        """전사 줄을 질문으로 승격 — 미탐 1클릭 복구."""
+        utt = Utterance(source="them", text=text, kind="question")
+        self.last_question = utt
+        self.conv.thread.remember(utt)
+        conversation_context = self._context_snapshot()
+        self._run_llm(
+            lambda: self.llm.answer(utt, conversation_context=conversation_context),
+            lambda: mock_engine.make_answer(
+                utt,
+                conversation_context=conversation_context,
+            ),
+            lambda answer: self.answer_ready.emit(utt, answer),
+            channel="answer",
+        )
+
+    def detail(self) -> None:
+        """'자세히' — 검색 기반 심화 답변."""
+        question = self.last_question
+        if question:
+            conversation_context = self._context_snapshot()
+            self._run_llm(
+                lambda: self.llm.answer(
+                    question,
+                    detailed=True,
+                    conversation_context=conversation_context,
+                ),
+                lambda: mock_engine.make_answer(
+                    question,
+                    detailed=True,
+                    conversation_context=conversation_context,
+                ),
+                lambda answer: self.answer_ready.emit(question, answer),
+                channel="answer",
+            )
+
+    def reset(self) -> None:
+        self._invalidate_llm()
+        self._clear_partial_preview()
+        self.conv.discard()
+        self.last_question = None
+        self.last_counterpart = None
+        self.llm_status.emit(f"{self._llm_name} 대기")
+        self.suggestions_dropped.emit("초기화")
+        self.state_changed.emit(self.conv.state.value)
+
+    # ── 세션 녹음 ────────────────────────────────────────────
+    def start_recording(self) -> None:
+        self.recorder.start()
+
+    def stop_recording(self) -> None:
+        self.recorder.stop()
+
+    def shutdown(self) -> None:
+        """앱 종료 전에 녹음 파일을 닫는다."""
+        self._invalidate_llm()
+        self.stop_microphone_test()
+        self.recorder.stop(wait=True)
+        self._llm_pool.waitForDone(3000)
+        self._stt_pool.waitForDone(3000)
+        self._tasks.clear()
+
+
+def suggestion_label(s: Suggestion) -> str:
+    return s.text

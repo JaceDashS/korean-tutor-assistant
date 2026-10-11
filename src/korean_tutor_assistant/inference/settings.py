@@ -6,6 +6,8 @@ import platform
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from ..config import DEFAULT_LLM_MODEL, DEFAULT_STT_MODEL, LLM_CONTEXT, LLM_KEEP_ALIVE
+
 
 @dataclass(frozen=True)
 class ModelOption:
@@ -34,11 +36,11 @@ STT_OPTIONS = (
 
 @dataclass(frozen=True)
 class ServerSettings:
-    llm_model: str = "qwen2.5:3b-instruct-q4_K_M"
-    stt_model: str = "small"
+    llm_model: str = DEFAULT_LLM_MODEL
+    stt_model: str = DEFAULT_STT_MODEL
     memory_gb: float = 16.0
-    context: int = 2048
-    keep_alive: str = "2m"
+    context: int = LLM_CONTEXT
+    keep_alive: str = LLM_KEEP_ALIVE
     stt_device: str = "auto"
     stt_compute_type: str = "auto"
 
@@ -47,8 +49,8 @@ class ServerSettings:
         return cls(llm_model=os.environ.get("KTA_LLM_MODEL", cls.llm_model),
                    stt_model=os.environ.get("KTA_STT_MODEL", cls.stt_model),
                    memory_gb=float(os.environ.get("KTA_MEMORY_GB", "16")),
-                   context=int(os.environ.get("KTA_LLM_CONTEXT", "2048")),
-                   keep_alive=os.environ.get("KTA_LLM_KEEP_ALIVE", "2m"),
+                   context=int(os.environ.get("KTA_LLM_CONTEXT", str(cls.context))),
+                   keep_alive=os.environ.get("KTA_LLM_KEEP_ALIVE", cls.keep_alive),
                    stt_device=os.environ.get("KTA_STT_DEVICE", "auto"),
                    stt_compute_type=os.environ.get("KTA_STT_COMPUTE_TYPE", "auto"))
 

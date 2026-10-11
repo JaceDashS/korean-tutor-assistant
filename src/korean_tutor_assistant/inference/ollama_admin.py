@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 import os
 from urllib.request import Request, build_opener, ProxyHandler
+from ..config import OLLAMA_HOST
 from .settings import LLM_OPTIONS, ModelOption
 
 
 class OllamaAdmin:
     def __init__(self, host: str | None = None) -> None:
-        self.host = (host or os.environ.get("KTA_OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
+        self.host = (host or os.environ.get("KTA_OLLAMA_URL", OLLAMA_HOST)).rstrip("/")
         self.opener = build_opener(ProxyHandler({}))
 
     def _request(self, path: str, payload: dict | None = None) -> dict:

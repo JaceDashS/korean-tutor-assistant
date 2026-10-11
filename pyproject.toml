@@ -1,0 +1,21 @@
+[project]
+name = "korean-tutor-assistant"
+version = "0.0.1"
+description = "통화 대화 보조 오버레이 — 상대 발화를 듣고 답변/제안을 화면에 띄운다"
+requires-python = ">=3.12"
+
+[project.scripts]
+kta = "korean_tutor_assistant.app:main"
+kta-ai = "korean_tutor_assistant.inference.server:main"
+
+[project.optional-dependencies]
+app = ["PySide6", "soundcard", "numpy"]
+ai = ["faster-whisper", "numpy"]
+cuda = ["nvidia-cudnn-cu12; sys_platform == 'win32'", "nvidia-cublas-cu12; sys_platform == 'win32'"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

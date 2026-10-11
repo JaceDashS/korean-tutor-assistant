@@ -1,0 +1,604 @@
+"""컨트롤 창 — 옵션과 음성 시뮬레이션. 오버레이에는 아무 조작 부품도 두지 않는다.
+
+여기서 발화를 '선택'하거나 입력하면 오버레이 창에 결과가 뜬다.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..models import SelectionReport, Utterance
+
+# 시뮬레이션 프리셋 — ko/ja/en × 질문/대화/맞장구
+PRESETS: list[tuple[str, str]] = [
+    ("ko · 대화", "지난 주말에 부산 다녀왔어요"),
+    ("ko · 대화", "요즘 한국 드라마를 자주 봐요"),
+    ("ko · 대화", "바다가 정말 좋았어요. 회도 먹고 야경도 봤어요"),
+    ("ko · 질문", "은/는 조사는 왜 이렇게 써요?"),
+    ("ko · 질문", "이 표현 설명 좀 해주세요"),
+    ("ko · 질문", "이 문장에서는 왜 '은'이 아니라 '는'을 써요?"),
+    ("ko · 질문", "이 표현은 친구에게도 써도 돼요?"),
+    ("ko · 질문", "'먹었어요'와 '먹었었어요'는 어떻게 달라요?"),
+    ("ko · 질문", "이 단어의 발음은 어떻게 연습하면 좋아요?"),
+    ("ko · 질문", "왜 '같이'를 '가치'처럼 발음해요?"),
+    ("ko · 질문", "왜 '국물'이 '궁물'처럼 들려요?"),
+    ("ko · 질문", "왜 '여자'는 '녀자'가 아니라 '여자'라고 해요?"),
+    ("ko · 맞장구", "그렇군요"),
+    ("ja · 대화", "週末に釜山へ行きました"),
+    ("ja · 대화", "雨が降りましたが、よかったです"),
+    ("ja · 질문", "この表現はどう使いますか"),
+    ("ja · 질문", "この韓国語の表現は、友達にも使えますか？"),
+    ("ja · 질문", "この発音はどう練習すればいいですか？"),
+    ("ja · 질문", "似た表現とどう違いますか？"),
+    ("ja · 맞장구", "なるほど"),
+    ("en · 대화", "I went to Busan last weekend"),
+    ("en · 질문", "Could you explain that word"),
+    ("en · 질문", "Can I use this Korean expression with a friend?"),
+    ("en · 질문", "How should I practice this pronunciation?"),
+    ("en · 질문", "How is this different from a similar expression?"),
+    ("en · 맞장구", "got it"),
+]
+
+class ControlWindow(QWidget):
+    submitted = Signal(str, str)        # source, text
+    partial_submitted = Signal(str, str, bool)  # source, text, final
+    mic_test_requested = Signal(str)     # 마이크 발화를 보낼 화자
+    mic_test_stop_requested = Signal()
+    promote_requested = Signal(str)     # 전사 줄 → 질문 승격
+    detail_requested = Signal()
+    reset_requested = Signal()
+    overlay_visible = Signal(bool)
+    overlay_on_top = Signal(bool)
+    overlay_opacity = Signal(float)
+    recording_toggled = Signal(bool)
+    developer_mode_toggled = Signal(bool)
+    models_refresh_requested = Signal()
+    models_apply_requested = Signal(str, str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("korean-tutor-assistant — 컨트롤")
+        self.resize(560, 760)
+        self._pending: list = []
+        self._llm_status_text = "대기"
+        self._stt_status_text = "대기"
+        self._simulation_enabled = False
+        self._started = False
+        self._mic_test_running = False
+
+        root = QVBoxLayout(self)
+        root.addWidget(self._build_models())
+        root.addWidget(self._build_sim())
+        root.addWidget(self._build_transcript(), 1)
+        root.addWidget(self._build_selection(), 1)
+        root.addWidget(self._build_options())
+
+        self.lbl_state = QLabel()
+        self.lbl_state.setStyleSheet("color: gray; font-size: 11px;")
+        root.addWidget(self.lbl_state)
+        self._set_started(False)
+        self.set_state("IDLE", 0, 0)
+
+    def _build_models(self) -> QWidget:
+        box = QGroupBox("AI 서버 모델")
+        lay = QVBoxLayout(box)
+        row = QHBoxLayout()
+        self.cmb_llm_model = QComboBox()
+        self.cmb_stt_model = QComboBox()
+        self.btn_models_refresh = QPushButton("목록 새로고침")
+        self.btn_models_apply = QPushButton("모델 적용")
+        self.btn_models_apply.setEnabled(False)
+        row.addWidget(QLabel("LLM"))
+        row.addWidget(self.cmb_llm_model, 1)
+        row.addWidget(QLabel("STT"))
+        row.addWidget(self.cmb_stt_model, 1)
+        lay.addLayout(row)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.btn_models_refresh)
+        buttons.addWidget(self.btn_models_apply)
+        lay.addLayout(buttons)
+        self.lbl_models = QLabel("AI 서버에 연결해 모델 목록을 불러오세요.")
+        self.lbl_models.setWordWrap(True)
+        lay.addWidget(self.lbl_models)
+        self.btn_models_refresh.clicked.connect(self.models_refresh_requested)
+        self.btn_models_apply.clicked.connect(lambda: self.models_apply_requested.emit(
+            self.cmb_llm_model.currentData() or "", self.cmb_stt_model.currentData() or ""))
+        self.cmb_llm_model.currentIndexChanged.connect(self._update_model_choice)
+        self.cmb_stt_model.currentIndexChanged.connect(self._update_model_choice)
+        self._models_busy = False
+        self._model_catalog = None
+        self._model_settings = None
+        return box
+
+    def set_model_catalog(self, catalog: dict) -> None:
+        self._model_catalog = catalog
+        self.cmb_llm_model.blockSignals(True)
+        self.cmb_stt_model.blockSignals(True)
+        self.cmb_llm_model.clear()
+        self.cmb_stt_model.clear()
+        for row in catalog["llm"]:
+            suffix = "" if row["installed"] else " · 미설치"
+            self.cmb_llm_model.addItem(row["label"] + suffix, row["id"])
+        for row in catalog["stt"]:
+            self.cmb_stt_model.addItem(row["label"], row["id"])
+        self.set_model_settings(catalog["settings"])
+        self.cmb_llm_model.blockSignals(False)
+        self.cmb_stt_model.blockSignals(False)
+        self._update_model_choice()
+
+    def set_model_settings(self, settings: dict) -> None:
+        self._model_settings = settings
+        for combo, key in ((self.cmb_llm_model, "llm_model"), (self.cmb_stt_model, "stt_model")):
+            index = combo.findData(settings[key])
+            if index >= 0:
+                combo.setCurrentIndex(index)
+        self._refresh_model_status()
+        self._update_model_choice()
+
+    def _update_model_choice(self, *_args) -> None:
+        catalog = self._model_catalog
+        if not catalog:
+            return
+        llm = next((row for row in catalog["llm"] if row["id"] == self.cmb_llm_model.currentData()), None)
+        stt = next((row for row in catalog["stt"] if row["id"] == self.cmb_stt_model.currentData()), None)
+        if not llm or not stt:
+            return
+        settings = self._model_settings or catalog["settings"]
+        estimated = round(4 + llm["memory_gb"] * (settings["context"] / 2048) ** 0.25 + stt["memory_gb"], 1)
+        fits = estimated <= settings.get("memory_limit_gb", settings["memory_gb"] - 1)
+        installed = llm["installed"]
+        self.btn_models_apply.setEnabled(fits and installed and not self._mic_test_running and not self._models_busy)
+        note = "선택 가능" if fits and installed else ("메모리 가이드 초과" if not fits else "AI PC에서 ollama pull " + llm["id"] + " 필요")
+        self.lbl_models.setText(f"메모리 가이드 {estimated:g}/{settings['memory_gb']:g}GB (OS 포함·여유 1GB·실측 아님) · {note}" +
+                                (" · " + catalog["ollama_error"] if catalog.get("ollama_error") else ""))
+
+    def set_models_busy(self, busy: bool) -> None:
+        self._models_busy = busy
+        self.cmb_llm_model.setEnabled(not busy)
+        self.cmb_stt_model.setEnabled(not busy)
+        self.btn_models_refresh.setEnabled(not busy)
+        self._update_model_choice()
+        if busy:
+            self.lbl_models.setText("AI 서버 모델을 전환하고 준비하는 중입니다.")
+
+    def set_models_error(self, message: str) -> None:
+        self.lbl_models.setText("모델 설정 오류: " + message)
+
+    # ── 시뮬레이션 ───────────────────────────────────────────
+    def _build_sim(self) -> QWidget:
+        box = QGroupBox("음성 입력 시뮬레이션 (개발자용 · STT 대신 텍스트)")
+        lay = QVBoxLayout(box)
+
+        self.chk_dev_mode = QCheckBox("개발자 시뮬레이션 켜기")
+        self.chk_dev_mode.toggled.connect(self._on_developer_mode_toggled)
+        lay.addWidget(self.chk_dev_mode)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("프리셋"))
+        self.cmb_preset = QComboBox()
+        for tag, text in PRESETS:
+            self.cmb_preset.addItem(f"[{tag}]  {text}", text)
+        row.addWidget(self.cmb_preset, 1)
+        self.btn_start = QPushButton("상대로 시작")
+        self.btn_start.clicked.connect(self._send_initial_preset)
+        row.addWidget(self.btn_start)
+        lay.addLayout(row)
+
+        partial_row = QHBoxLayout()
+        partial_row.addWidget(QLabel("상대 부분 발화"))
+        self.edit_partial = QLineEdit()
+        self.edit_partial.setPlaceholderText("개발자 테스트: 예) 부산에 놀러")
+        self.edit_partial.returnPressed.connect(self._send_partial_preview)
+        partial_row.addWidget(self.edit_partial, 1)
+        self.btn_partial_preview = QPushButton("미리 예측")
+        self.btn_partial_preview.clicked.connect(self._send_partial_preview)
+        partial_row.addWidget(self.btn_partial_preview)
+        self.btn_partial_final = QPushButton("확정")
+        self.btn_partial_final.clicked.connect(self._send_partial_final)
+        partial_row.addWidget(self.btn_partial_final)
+        lay.addLayout(partial_row)
+
+        row2 = QHBoxLayout()
+        row2.addWidget(QLabel("내 발화"))
+        self.edit_free = QLineEdit()
+        self.edit_free.setPlaceholderText("처음 시작 후 직접 입력… (Enter = 내 발화)")
+        self.edit_free.returnPressed.connect(lambda: self._send_free("me"))
+        row2.addWidget(self.edit_free, 1)
+        self.btn_me = QPushButton("보내기")
+        self.btn_me.setFixedWidth(72)
+        self.btn_me.clicked.connect(lambda: self._send_free("me"))
+        row2.addWidget(self.btn_me)
+        lay.addLayout(row2)
+
+        row3 = QHBoxLayout()
+        self.lbl_suggestions = QLabel("제안")
+        row3.addWidget(self.lbl_suggestions)
+        self.cmb_sug = QComboBox()
+        self.cmb_sug.setPlaceholderText("대기 중인 제안 없음")
+        row3.addWidget(self.cmb_sug, 1)
+        self.btn_say = QPushButton("이대로 말하기")
+        self.btn_say.setEnabled(False)
+        self.btn_say.clicked.connect(self._say_suggestion)
+        row3.addWidget(self.btn_say)
+        lay.addLayout(row3)
+        hint = QLabel("‘이대로 말하기’ = 제안을 그대로 발화 → 매칭 경로 검증")
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(hint)
+        self.lbl_llm_status = QLabel(
+            "LLM · STT: AI 서버 설정 확인 중"
+        )
+        self.lbl_llm_status.setWordWrap(True)
+        self.lbl_llm_status.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(self.lbl_llm_status)
+        lay.addWidget(self._build_developer_simulation())
+        return box
+
+    def _build_developer_simulation(self) -> QWidget:
+        box = QGroupBox("개발자 옵션 — 자동 상대 응답")
+        lay = QVBoxLayout(box)
+        hint = QLabel(
+            "처음 상대 발화를 보낸 뒤 내 입력을 선택하면 상대 응답을 자동 생성합니다. "
+            "응답 원문은 전사에만 표시하고 오버레이에는 다음 선택지만 표시합니다."
+        )
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(hint)
+
+        mic_row = QHBoxLayout()
+        mic_row.addWidget(QLabel("마이크 테스트"))
+        self.cmb_mic_role = QComboBox()
+        self.cmb_mic_role.addItem("내 발화 · 선택지 매칭", "me")
+        self.cmb_mic_role.addItem("상대 발화 · 핵심 선택지 예측", "them")
+        mic_row.addWidget(self.cmb_mic_role, 1)
+        self.btn_mic_test = QPushButton("마이크 테스트 시작")
+        self.btn_mic_test.clicked.connect(self._toggle_microphone_test)
+        mic_row.addWidget(self.btn_mic_test)
+        lay.addLayout(mic_row)
+        self.lbl_mic_test = QLabel("마이크 테스트 대기")
+        self.lbl_mic_test.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(self.lbl_mic_test)
+        return box
+
+    def _on_developer_mode_toggled(self, enabled: bool) -> None:
+        self._simulation_enabled = enabled
+        self._set_started(False)
+        if not enabled:
+            if self._mic_test_running:
+                self.mic_test_stop_requested.emit()
+            self.edit_free.clear()
+            self.edit_partial.clear()
+            self.set_suggestions([])
+        self.developer_mode_toggled.emit(enabled)
+
+    def _send_initial_preset(self) -> None:
+        if not self._simulation_enabled or self._started:
+            return
+        text = self.cmb_preset.currentData()
+        if text:
+            self._set_started(True)
+            self.submitted.emit("them", text)
+
+    def _send_free(self, source: str) -> None:
+        if source != "me" or not self._started:
+            return
+        text = self.edit_free.text().strip()
+        if text:
+            self.edit_free.clear()
+            self.submitted.emit(source, text)
+
+    def _send_partial_preview(self) -> None:
+        self._send_partial(final=False)
+
+    def _send_partial_final(self) -> None:
+        self._send_partial(final=True)
+
+    def _send_partial(self, *, final: bool) -> None:
+        if not self._simulation_enabled or not self._started:
+            return
+        text = self.edit_partial.text().strip()
+        if not text:
+            return
+        if final:
+            self.edit_partial.clear()
+        self.partial_submitted.emit("them", text, final)
+
+    def _toggle_microphone_test(self) -> None:
+        if self._mic_test_running:
+            self.mic_test_stop_requested.emit()
+            return
+        source = self.cmb_mic_role.currentData()
+        if source:
+            self.mic_test_requested.emit(source)
+
+    def _say_suggestion(self) -> None:
+        if (
+            self._simulation_enabled
+            and self._started
+            and getattr(self, "_suggestions_active", False)
+            and self.cmb_sug.currentData()
+        ):
+            self.submitted.emit("me", self.cmb_sug.currentData())
+
+    def _set_started(self, started: bool) -> None:
+        self._started = started
+        self.cmb_preset.setEnabled(self._simulation_enabled and not started)
+        self.btn_start.setEnabled(self._simulation_enabled and not started)
+        self.edit_partial.setEnabled(self._simulation_enabled and started)
+        self.btn_partial_preview.setEnabled(self._simulation_enabled and started)
+        self.btn_partial_final.setEnabled(self._simulation_enabled and started)
+        self.edit_free.setEnabled(self._simulation_enabled and started)
+        self.btn_me.setEnabled(self._simulation_enabled and started)
+        active = self._simulation_enabled and started
+        self.cmb_mic_role.setEnabled(active and not self._mic_test_running)
+        self.btn_mic_test.setEnabled(active or self._mic_test_running)
+        if not self._simulation_enabled:
+            self.btn_say.setEnabled(False)
+
+    def reset_simulation(self) -> None:
+        if self._mic_test_running:
+            self.mic_test_stop_requested.emit()
+            self.set_mic_test_state(False)
+        self._set_started(False)
+        self.edit_free.clear()
+        self.edit_partial.clear()
+        self.set_suggestions([])
+        self.list_selection.clear()
+
+    # ── 전사 ─────────────────────────────────────────────────
+    def _build_transcript(self) -> QWidget:
+        box = QGroupBox("전사 (양방향)")
+        lay = QVBoxLayout(box)
+        self.list_transcript = QListWidget()
+        self.list_transcript.setWordWrap(True)
+        self.list_transcript.itemDoubleClicked.connect(self._promote)
+        lay.addWidget(self.list_transcript)
+        hint = QLabel("줄을 더블클릭하면 질문으로 승격합니다 (미탐 복구)")
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(hint)
+        return box
+
+    def _promote(self, item: QListWidgetItem) -> None:
+        self.promote_requested.emit(item.data(Qt.UserRole))
+
+    # ── 선택 판정 ────────────────────────────────────────────
+    def _build_selection(self) -> QWidget:
+        """내 발화가 어느 제안으로 판정되었는지, 그 근거와 반복 감점을 보여준다."""
+        box = QGroupBox("선택 판정 · 반복 패널티")
+        lay = QVBoxLayout(box)
+        self.list_selection = QListWidget()
+        self.list_selection.setWordWrap(True)
+        lay.addWidget(self.list_selection)
+        hint = QLabel(
+            "제안 줄의 p=값은 반복 감점입니다. 값이 클수록 최근에 이미 나온 슬롯이며 "
+            "뒤로 밀립니다. 판정 줄의 점수는 내 발화와의 유사도입니다."
+        )
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        lay.addWidget(hint)
+        return box
+
+    def show_offered(self, suggestions: list) -> None:
+        """제안이 새로 나올 때 감점 상태를 함께 남긴다."""
+        if not suggestions:
+            return
+        parts = []
+        for item in suggestions:
+            mark = f" p={item.penalty:.2f}" if getattr(item, "penalty", 0.0) else ""
+            parts.append(f"{item.index}. {item.text}[{item.intent}]{mark}")
+        self._append_selection("제안  " + "   ".join(parts), Qt.GlobalColor.darkGray)
+
+    def show_selection_report(self, report: SelectionReport) -> None:
+        via = "클릭" if report.via == "click" else "발화 대조"
+        if report.chosen_index == 4:
+            head = (
+                f"판정  그 외 — 임계 {report.threshold:.2f} 미달 "
+                f"(최고 {report.score:.2f}) · {via}"
+            )
+            color = Qt.GlobalColor.darkRed
+        else:
+            head = (
+                f"판정  {report.chosen_index}. {report.chosen_text} "
+                f"— 점수 {report.score:.2f} ≥ {report.threshold:.2f} · {via}"
+            )
+            color = Qt.GlobalColor.darkGreen
+        self._append_selection(f"나  “{report.said}”", Qt.GlobalColor.darkCyan)
+        self._append_selection(head, color)
+        for candidate in report.candidates:
+            item = candidate.suggestion
+            self._append_selection(
+                f"    {item.index}. {item.text}[{item.intent}]  {candidate.score:.2f}",
+                Qt.GlobalColor.gray,
+            )
+
+    def _append_selection(self, text: str, color) -> None:
+        row = QListWidgetItem(text)
+        row.setForeground(color)
+        self.list_selection.addItem(row)
+        self.list_selection.scrollToBottom()
+
+    # ── 옵션 ─────────────────────────────────────────────────
+    def _build_options(self) -> QWidget:
+        box = QGroupBox("오버레이")
+        lay = QVBoxLayout(box)
+
+        row = QHBoxLayout()
+        chk_show = QCheckBox("표시")
+        chk_show.setChecked(True)
+        chk_show.toggled.connect(self.overlay_visible)
+        row.addWidget(chk_show)
+
+        chk_top = QCheckBox("항상 위")
+        chk_top.setChecked(True)
+        chk_top.toggled.connect(self.overlay_on_top)
+        row.addWidget(chk_top)
+
+        row.addWidget(QLabel("투명도"))
+        self.sld = QSlider(Qt.Horizontal)
+        self.sld.setRange(35, 100)
+        self.sld.setValue(96)
+        self.lbl_op = QLabel("96%")
+        self.sld.valueChanged.connect(self._on_opacity)
+        row.addWidget(self.sld, 1)
+        row.addWidget(self.lbl_op)
+        lay.addLayout(row)
+
+        row2 = QHBoxLayout()
+        btn_detail = QPushButton("자세히 실행")
+        btn_detail.clicked.connect(self.detail_requested)
+        row2.addWidget(btn_detail)
+        btn_reset = QPushButton("대화 초기화")
+        btn_reset.clicked.connect(self.reset_requested)
+        row2.addWidget(btn_reset)
+        row2.addStretch(1)
+        lay.addLayout(row2)
+
+        row3 = QHBoxLayout()
+        self.btn_record = QPushButton("대화 녹음 시작")
+        self.btn_record.setCheckable(True)
+        self.btn_record.toggled.connect(self._toggle_recording)
+        row3.addWidget(self.btn_record)
+        self.lbl_recording = QLabel("녹음 안 함")
+        self.lbl_recording.setWordWrap(True)
+        self.lbl_recording.setStyleSheet("color: gray; font-size: 11px;")
+        row3.addWidget(self.lbl_recording, 1)
+        lay.addLayout(row3)
+        return box
+
+    def _on_opacity(self, value: int) -> None:
+        self.lbl_op.setText(f"{value}%")
+        self.overlay_opacity.emit(value / 100.0)
+
+    def _toggle_recording(self, enabled: bool) -> None:
+        self.btn_record.setEnabled(False)
+        self.lbl_recording.setText("녹음 시작 중…" if enabled else "녹음 중지 중…")
+        self.recording_toggled.emit(enabled)
+
+    def set_recording_started(self, directory: str) -> None:
+        self.btn_record.blockSignals(True)
+        self.btn_record.setChecked(True)
+        self.btn_record.blockSignals(False)
+        self.btn_record.setEnabled(True)
+        self.btn_record.setText("대화 녹음 중지")
+        self.lbl_recording.setText(f"녹음 중: {directory}")
+
+    def set_recording_finished(self, summary: object) -> None:
+        self.btn_record.blockSignals(True)
+        self.btn_record.setChecked(False)
+        self.btn_record.blockSignals(False)
+        self.btn_record.setEnabled(True)
+        self.btn_record.setText("대화 녹음 시작")
+        errors = getattr(summary, "errors", ())
+        if errors:
+            self.lbl_recording.setText("녹음 완료(일부 오류): " + " / ".join(errors))
+        else:
+            self.lbl_recording.setText(f"녹음 저장: {getattr(summary, 'directory', '')}")
+
+    def set_recording_error(self, message: str) -> None:
+        # 시작 실패는 토글을 되돌리고, 녹음 중 발생한 장치 오류는 상태를 유지한다.
+        if self.btn_record.isChecked() and self.btn_record.isEnabled():
+            self.lbl_recording.setText(f"녹음 경고: {message}")
+            return
+        self.btn_record.blockSignals(True)
+        self.btn_record.setChecked(False)
+        self.btn_record.blockSignals(False)
+        self.btn_record.setEnabled(True)
+        self.btn_record.setText("대화 녹음 시작")
+        self.lbl_recording.setText(f"녹음 실패: {message}")
+
+    def set_llm_status(self, status: str) -> None:
+        self._llm_status_text = status
+        self._refresh_model_status()
+
+    def set_llm_error(self, message: str) -> None:
+        self._llm_status_text = f"오류 · {message}"
+        self._refresh_model_status()
+
+    def set_stt_status(self, status: str) -> None:
+        self._stt_status_text = status
+        self._refresh_model_status()
+
+    def set_stt_error(self, message: str) -> None:
+        self._stt_status_text = f"오류 · {message}"
+        self._refresh_model_status()
+
+    def set_mic_test_state(self, running: bool) -> None:
+        self._mic_test_running = running
+        self._update_model_choice()
+        self.btn_mic_test.setText("마이크 테스트 중지" if running else "마이크 테스트 시작")
+        self._set_started(self._started)
+
+    def set_mic_test_status(self, status: str) -> None:
+        self.lbl_mic_test.setText(status)
+
+    def set_mic_test_error(self, message: str) -> None:
+        self.set_mic_test_state(False)
+        self.lbl_mic_test.setText(message)
+
+    def _refresh_model_status(self) -> None:
+        self.lbl_llm_status.setText(
+            f"LLM: {(self._model_settings or {}).get('llm_model', '서버 설정')} {self._llm_status_text} · "
+            f"STT: {(self._model_settings or {}).get('stt_model', '서버 설정')} {self._stt_status_text}"
+        )
+
+    # ── 컨트롤러 시그널 수신 ─────────────────────────────────
+    def add_transcript(self, utt: Utterance) -> None:
+        if utt.source == "me":
+            label = f"[나·{utt.lang}]  {utt.text}"
+        else:
+            badge = {"question": "질문", "chat": "대화", "noise": "노이즈"}[utt.kind]
+            label = f"[상대·{utt.lang}·{badge}]  {utt.text}"
+        item = QListWidgetItem(label)
+        item.setData(Qt.UserRole, utt.text)
+        if utt.source == "me":
+            item.setForeground(Qt.GlobalColor.darkCyan)
+        self.list_transcript.addItem(item)
+        self.list_transcript.scrollToBottom()
+
+    def set_suggestions(self, suggestions: list, active: bool = True) -> None:
+        self._pending = suggestions
+        self._suggestions_active = active
+        self.lbl_suggestions.setText("제안")
+        self.cmb_sug.clear()
+        for s in suggestions:
+            label = f"{s.index}. {s.text}"
+            if s.gloss:
+                label += f"  —  {s.gloss}"
+            self.cmb_sug.addItem(label, s.text)
+        self.btn_say.setEnabled(
+            bool(suggestions)
+            and active
+            and self._simulation_enabled
+            and self._started
+        )
+        self.cmb_sug.setEnabled(
+            bool(suggestions)
+            and active
+            and self._simulation_enabled
+            and self._started
+        )
+
+    def mark_suggestions_resolved(self) -> None:
+        """선택 완료 뒤 마지막 제안을 비활성 상태로 보존한다."""
+        if not self._pending:
+            return
+        self._suggestions_active = False
+        self.lbl_suggestions.setText("제안 (판정 완료)")
+        self.cmb_sug.setEnabled(False)
+        self.btn_say.setEnabled(False)
+
+    def set_state(self, state: str, pending: int, chosen: int) -> None:
+        self.lbl_state.setText(f"state={state}   pending={pending}   chosen={chosen}")

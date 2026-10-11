@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "description": "자연어 발음 질문을 공식 한국어 규정의 발음 변화로 연결하기 위한 로컬 인덱스",
+  "rules": [
+    {
+      "id": "du-eum",
+      "title": "두음 법칙",
+      "category": "표기와 발음",
+      "aliases": ["두음 법칙", "두음법칙", "첫머리 발음", "첫소리 ㄴ", "첫소리 ㄹ", "녀자가 아니라 여자"],
+      "keywords": ["단어 첫머리", "녀", "뇨", "뉴", "니", "랴", "려", "례", "료", "류", "리", "라", "래", "로", "뢰", "루", "르"],
+      "patterns": ["두음", "첫머리", "첫소리", "녀자", "년세", "닉명", "락원", "로인", "래일"],
+      "summary": "한자음의 특정 ㄴ·ㄹ 계열 소리가 단어 첫머리에 올 때 여·요·유·이 또는 야·여·예·요·유·이, 나·내·노·뇌·누·느로 실현되는 현상입니다.",
+      "condition": "단어 첫머리에서는 두음 법칙이 적용되지만 단어 첫머리가 아니면 본음대로 적는 경우가 많습니다.",
+      "examples": [
+        {"form": "녀자 → 여자", "pronunciation": "[여자]", "change": "첫머리의 ㄴ이 나타나지 않음", "note": "표기와 첫소리의 변화가 함께 보이는 대표 예입니다."},
+        {"form": "년세 → 연세", "pronunciation": "[연세]", "change": "ㄴ 계열 첫소리가 ㅇ으로 시작하는 형태로 실현됨", "note": ""},
+        {"form": "락원 → 낙원", "pronunciation": "[나권]", "change": "첫머리의 ㄹ 계열이 ㄴ 계열로 실현됨", "note": ""}
+      ],
+      "source": {
+        "name": "한글 맞춤법",
+        "clause": "제10~12항",
+        "file": "knowledge_base/official/markdown/korean-orthography.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do"
+      }
+    },
+    {
+      "id": "final-consonant",
+      "title": "받침의 대표음",
+      "category": "받침 발음",
+      "aliases": ["받침 발음", "받침 소리", "받침이 왜", "끝소리", "대표음"],
+      "keywords": ["받침", "어말", "자음 앞", "대표음", "일곱"],
+      "patterns": ["받침.*대표음", "받침.*끝", "끝소리", "옷.*소리", "꽃.*소리"],
+      "summary": "음절 끝이나 자음 앞에서는 여러 받침 글자가 제한된 대표음으로 발음됩니다.",
+      "condition": "음절 끝에서 실제로 발음될 수 있는 자음이 제한되기 때문에 표기와 발음이 달라질 수 있습니다.",
+      "examples": [
+        {"form": "옷", "pronunciation": "[옫]", "change": "ㅅ이 끝소리 [ㄷ]으로 실현됨", "note": ""},
+        {"form": "꽃", "pronunciation": "[꼳]", "change": "ㅊ이 끝소리 [ㄷ]으로 실현됨", "note": ""},
+        {"form": "값", "pronunciation": "[갑]", "change": "겹받침 중 하나가 탈락하고 [ㅂ]으로 실현됨", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제8~12항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "liaison",
+      "title": "연음",
+      "category": "받침 발음",
+      "aliases": ["연음", "받침이 넘어가요", "받침이 옮겨가요", "뒤 음절로 이동", "소리가 이어짐"],
+      "keywords": ["받침", "모음", "조사", "어미", "접미사", "뒤 음절", "옮겨", "넘어"],
+      "patterns": ["연음", "받침.*(넘|옮|이동|이어)", "옷이", "꽃이", "낮이", "닭이", "값을"],
+      "summary": "홑받침이나 쌍받침이 모음으로 시작하는 조사·어미·접미사와 결합하면 받침이 다음 음절 첫소리로 이어져 발음됩니다.",
+      "condition": "형식 형태소가 뒤에 오면 받침을 제 음가대로 다음 음절로 옮기는 것이 원칙입니다.",
+      "examples": [
+        {"form": "옷이", "pronunciation": "[오시]", "change": "ㅅ이 다음 음절 초성으로 이동", "note": ""},
+        {"form": "꽃이", "pronunciation": "[꼬치]", "change": "ㅊ이 다음 음절 초성으로 이동", "note": "ㅌ·ㄷ 계열은 이 앞에서 구개음화도 함께 일어납니다."},
+        {"form": "닭이", "pronunciation": "[달기]", "change": "겹받침의 뒤 자음 ㄱ이 다음 음절로 이동", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제13~14항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "phonological-break",
+      "title": "절음",
+      "category": "받침 발음",
+      "aliases": ["절음", "실질 형태소 앞 발음", "받침이 그대로 안 넘어가요", "대표음으로 바뀌어 이동"],
+      "keywords": ["받침", "실질 형태소", "대표음", "모음", "뒤 음절"],
+      "patterns": ["절음", "실질.*형태소", "맛없다", "겉옷", "꽃 위", "값어치"],
+      "summary": "받침 뒤에 모음으로 시작하는 실질 형태소가 오면 받침이 대표음으로 바뀐 뒤 다음 음절 첫소리로 이동할 수 있습니다.",
+      "condition": "조사·어미 같은 형식 형태소 앞의 연음과 달리, 실질 형태소 앞에서는 대표음과 절음 과정을 고려해야 합니다.",
+      "examples": [
+        {"form": "맛없다", "pronunciation": "[마덥따]", "change": "ㅅ이 대표음 [ㄷ]으로 바뀐 뒤 이동", "note": ""},
+        {"form": "꽃 위", "pronunciation": "[꼬뒤]", "change": "ㅊ이 대표음 [ㄷ]으로 바뀐 뒤 이동", "note": ""},
+        {"form": "값어치", "pronunciation": "[가버치]", "change": "겹받침이 정리된 뒤 대표음이 이동", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제15항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "palatalization",
+      "title": "구개음화",
+      "category": "자음 동화",
+      "aliases": ["구개음화", "ㄷ이 ㅈ", "ㅌ이 ㅊ", "가치처럼", "지 소리", "치 소리"],
+      "keywords": ["ㄷ", "ㅌ", "ㅈ", "ㅊ", "이", "히", "받침", "바뀌", "발음"],
+      "patterns": ["구개음화", "ㄷ.*ㅈ", "ㅌ.*ㅊ", "같이", "굳이", "밭이", "굳히다", "닫히다", "묻히다"],
+      "summary": "받침 ㄷ·ㅌ이 조사나 접미사의 모음 ㅣ와 결합하면 [ㅈ·ㅊ]으로 바뀌어 발음됩니다.",
+      "condition": "ㄷ·ㅌ이 ㅣ의 조음 위치에 가까워지면서 ㅈ·ㅊ으로 바뀌는 조음 위치 동화입니다.",
+      "examples": [
+        {"form": "같이", "pronunciation": "[가치]", "change": "ㅌ 계열 받침이 ㅊ으로 실현", "note": "실제 학습 질문에서 자주 나오는 대표 예입니다."},
+        {"form": "굳이", "pronunciation": "[구지]", "change": "ㄷ이 ㅈ으로 바뀜", "note": ""},
+        {"form": "밭이", "pronunciation": "[바치]", "change": "ㅌ이 ㅊ으로 바뀜", "note": ""},
+        {"form": "굳히다", "pronunciation": "[구치다]", "change": "ㄷ+히가 축약·구개음화되어 ㅊ으로 실현", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제17항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "nasalization",
+      "title": "비음화",
+      "category": "자음 동화",
+      "aliases": ["비음화", "코소리로 바뀜", "ㅇ으로 들려요", "ㄴ으로 들려요", "ㅁ으로 들려요"],
+      "keywords": ["ㄱ", "ㄷ", "ㅂ", "ㅇ", "ㄴ", "ㅁ", "받침", "코", "앞"],
+      "patterns": ["비음화", "ㄱ.*ㅇ", "ㄷ.*ㄴ", "ㅂ.*ㅁ", "국물", "먹는", "밥물", "옷맵시", "앞마당"],
+      "summary": "받침의 장애음이 뒤에 오는 ㄴ·ㅁ의 영향으로 [ㅇ·ㄴ·ㅁ] 같은 비음으로 바뀌어 발음됩니다.",
+      "condition": "받침이 대표음 [ㄱ·ㄷ·ㅂ]으로 실현된 뒤 뒤의 비음에 조음 방식이 동화됩니다.",
+      "examples": [
+        {"form": "국물", "pronunciation": "[궁물]", "change": "ㄱ이 ㅇ으로 바뀜", "note": ""},
+        {"form": "먹는", "pronunciation": "[멍는]", "change": "ㄱ이 ㅇ으로 바뀜", "note": ""},
+        {"form": "밥물", "pronunciation": "[밤물]", "change": "ㅂ이 ㅁ으로 바뀜", "note": ""},
+        {"form": "옷맵시", "pronunciation": "[온맵씨]", "change": "ㅅ이 대표음 [ㄷ]을 거쳐 ㄴ으로 동화", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제18항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "nasal-liquid",
+      "title": "ㄹ 앞의 비음화",
+      "category": "자음 동화",
+      "aliases": ["ㄹ이 ㄴ", "ㄹ이 왜 ㄴ", "막론 발음", "강릉 발음"],
+      "keywords": ["ㄹ", "ㄴ", "ㅁ", "ㅇ", "바뀌", "앞"],
+      "patterns": ["ㄹ.*ㄴ", "ㄴ.*ㄹ", "담력", "강릉", "막론", "석류", "협력"],
+      "summary": "ㅁ·ㅇ 또는 ㄱ·ㅂ 뒤에 오는 ㄹ이 [ㄴ]으로 발음되고, 그 결과 앞소리에도 비음화가 이어질 수 있습니다.",
+      "condition": "자음 뒤에 ㄹ이 결합하는 일부 한자어 등에서 나타나며, 막론처럼 두 단계의 변화가 이어질 수 있습니다.",
+      "examples": [
+        {"form": "강릉", "pronunciation": "[강능]", "change": "ㄹ이 ㄴ으로 바뀜", "note": ""},
+        {"form": "막론", "pronunciation": "[망논]", "change": "ㄹ이 ㄴ으로 바뀐 뒤 ㄱ이 ㅇ으로 동화", "note": ""},
+        {"form": "협력", "pronunciation": "[혐녁]", "change": "ㄹ이 ㄴ으로 바뀐 뒤 ㅂ이 ㅁ으로 동화", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제19항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "liquidization",
+      "title": "유음화",
+      "category": "자음 동화",
+      "aliases": ["유음화", "ㄴ이 ㄹ", "ㄹ 소리로 바뀜", "난로 발음", "신라 발음"],
+      "keywords": ["ㄴ", "ㄹ", "앞뒤", "바뀌", "발음"],
+      "patterns": ["유음화", "ㄴ.*ㄹ", "ㄹ.*ㄴ", "난로", "신라", "천리", "칼날", "물난리"],
+      "summary": "ㄴ과 ㄹ이 인접할 때 ㄴ이 ㄹ에 동화되어 [ㄹ]로 발음되는 현상입니다.",
+      "condition": "ㄴ이 ㄹ 앞이나 뒤에 놓일 때 주로 나타나지만 모든 단어에 기계적으로 적용되는 것은 아니며 예외가 있습니다.",
+      "examples": [
+        {"form": "난로", "pronunciation": "[날로]", "change": "ㄴ이 ㄹ로 바뀜", "note": ""},
+        {"form": "신라", "pronunciation": "[실라]", "change": "ㄴ이 ㄹ로 바뀜", "note": ""},
+        {"form": "칼날", "pronunciation": "[칼랄]", "change": "ㄴ이 ㄹ로 바뀜", "note": ""},
+        {"form": "물난리", "pronunciation": "[물랄리]", "change": "ㄴ이 ㄹ로 바뀜", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제20항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "tensification",
+      "title": "경음화",
+      "category": "된소리 발음",
+      "aliases": ["경음화", "된소리", "쌍자음", "왜 ㄲ처럼", "왜 ㄸ처럼", "왜 ㅃ처럼", "왜 ㅆ처럼", "왜 ㅉ처럼"],
+      "keywords": ["받침", "ㄱ", "ㄷ", "ㅂ", "ㄲ", "ㄸ", "ㅃ", "ㅆ", "ㅉ", "된소리", "세게"],
+      "patterns": ["경음화", "된소리", "국밥", "옷고름", "값지다", "신고", "갈증", "할 것", "문고리", "햇살"],
+      "summary": "앞말의 받침이나 특정 형태·합성 관계의 영향으로 뒤의 예사소리가 된소리로 발음되는 현상입니다.",
+      "condition": "받침 뒤, 어간과 어미의 결합, 관형사형 -(으)ㄹ 뒤, 합성어와 사이시옷 환경 등 조건에 따라 적용됩니다.",
+      "examples": [
+        {"form": "국밥", "pronunciation": "[국빱]", "change": "ㅂ이 ㅃ으로 발음", "note": ""},
+        {"form": "학교", "pronunciation": "[학꾜]", "change": "ㄱ이 ㄲ으로 발음", "note": "받침 ㄱ 뒤에서 뒤의 ㄱ이 된소리로 실현되는 예입니다."},
+        {"form": "옷고름", "pronunciation": "[옫꼬름]", "change": "ㄱ이 ㄲ으로 발음", "note": ""},
+        {"form": "값지다", "pronunciation": "[갑찌다]", "change": "ㅈ이 ㅉ으로 발음", "note": ""},
+        {"form": "읽고", "pronunciation": "[일꼬]", "change": "ㄱ이 ㄲ으로 발음", "note": "겹받침과 어미가 결합할 때의 된소리 발음입니다."},
+        {"form": "할 것을", "pronunciation": "[할꺼슬]", "change": "ㄱ이 ㄲ으로 발음", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제23~28항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "nieum-addition",
+      "title": "ㄴ 음의 첨가",
+      "category": "음의 첨가",
+      "aliases": ["ㄴ 첨가", "ㄴ이 붙어요", "소리가 하나 더 들어가요", "니 소리가 덧남"],
+      "keywords": ["ㄴ", "이", "야", "여", "요", "유", "첨가", "합성어", "앞말", "뒷말"],
+      "patterns": ["ㄴ.*첨가", "ㄴ.*붙", "솜이불", "막일", "꽃잎", "신여성", "할 일"],
+      "summary": "자음으로 끝나는 앞말 뒤에 이·야·여·요·유로 시작하는 말이 결합하면 ㄴ 소리가 덧나 발음될 수 있습니다.",
+      "condition": "합성어·파생어 또는 한 마디로 이어 말하는 환경에서 나타나며 적용되지 않는 예외도 있습니다.",
+      "examples": [
+        {"form": "솜이불", "pronunciation": "[솜ː니불]", "change": "ㄴ이 첨가됨", "note": ""},
+        {"form": "막일", "pronunciation": "[망닐]", "change": "ㄴ이 첨가된 뒤 앞받침이 비음화", "note": ""},
+        {"form": "꽃잎", "pronunciation": "[꼰닙]", "change": "ㄴ이 첨가된 뒤 ㅊ이 ㄴ으로 동화", "note": ""},
+        {"form": "할 일", "pronunciation": "[할릴]", "change": "ㄴ 첨가 뒤 ㄴ이 ㄹ로 동화", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제29항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "saisiot",
+      "title": "사이시옷과 발음",
+      "category": "사이시옷",
+      "aliases": ["사이시옷", "ㅅ이 왜 들어가요", "사이에 ㅅ", "햇살 발음", "깃발 발음"],
+      "keywords": ["사이시옷", "ㅅ", "된소리", "ㄷ", "ㄴ", "합성어"],
+      "patterns": ["사이시옷", "ㅅ.*들어", "햇살", "깃발", "콧날", "깻잎", "나뭇잎"],
+      "summary": "사이시옷이 표기된 합성어에서는 뒤 자음의 된소리화, ㄴ 첨가, 사이시옷의 대표음화가 단계적으로 나타날 수 있습니다.",
+      "condition": "뒤 단어의 첫소리가 ㄱ·ㄷ·ㅂ·ㅅ·ㅈ인지, ㄴ·ㅁ인지, 이 음인지에 따라 발음 과정이 달라집니다.",
+      "examples": [
+        {"form": "햇살", "pronunciation": "[해쌀/핻쌀]", "change": "뒤 ㅅ이 ㅆ으로 발음되거나 사이시옷이 [ㄷ]으로 허용됨", "note": ""},
+        {"form": "깃발", "pronunciation": "[기빨/긷빨]", "change": "뒤 ㅂ이 ㅃ으로 발음되거나 사이시옷이 [ㄷ]으로 허용됨", "note": ""},
+        {"form": "콧날", "pronunciation": "[콘날]", "change": "사이시옷이 [ㄷ]을 거쳐 ㄴ으로 동화", "note": ""},
+        {"form": "깻잎", "pronunciation": "[깬닙]", "change": "ㄴ이 첨가되고 앞소리와 동화", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제30항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "h-change",
+      "title": "받침 ㅎ의 발음 변화",
+      "category": "자음 발음",
+      "aliases": ["ㅎ 발음", "ㅎ이 왜 없어져요", "ㅎ이 ㅋ", "ㅎ이 ㅌ", "ㅎ이 ㅊ", "거센소리"],
+      "keywords": ["ㅎ", "ㄱ", "ㄷ", "ㅈ", "ㅅ", "ㄴ", "모음", "탈락", "축약"],
+      "patterns": ["ㅎ.*(없|탈락|사라)", "ㅎ.*[ㅋㅌㅊ]", "놓고", "좋던", "쌓지", "낳은", "닿소"],
+      "summary": "받침 ㅎ은 뒤에 오는 소리에 따라 거센소리로 합쳐지거나, ㄴ에 동화되거나, 모음 앞에서 탈락할 수 있습니다.",
+      "condition": "뒤에 ㄱ·ㄷ·ㅈ이 오면 [ㅋ·ㅌ·ㅊ], ㅅ이 오면 [ㅆ], ㄴ이 오면 [ㄴ], 모음으로 시작하는 어미가 오면 탈락하는 규정이 있습니다.",
+      "examples": [
+        {"form": "놓고", "pronunciation": "[노코]", "change": "ㅎ+ㄱ이 ㅋ으로 축약", "note": ""},
+        {"form": "좋던", "pronunciation": "[조ː턴]", "change": "ㅎ+ㄷ이 ㅌ으로 축약", "note": ""},
+        {"form": "쌓지", "pronunciation": "[싸치]", "change": "ㅎ+ㅈ이 ㅊ으로 축약", "note": ""},
+        {"form": "낳은", "pronunciation": "[나은]", "change": "모음 앞에서 ㅎ이 탈락", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제12항",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    },
+    {
+      "id": "sibilant",
+      "title": "치찰 계열 자음",
+      "category": "자음 분류",
+      "aliases": ["치찰음", "치찰", "시빌런트", "ㅅ 소리", "ㅆ 소리", "ㅈ 소리", "ㅉ 소리", "ㅊ 소리"],
+      "keywords": ["ㅅ", "ㅆ", "ㅈ", "ㅉ", "ㅊ", "마찰음", "파찰음", "자음"],
+      "patterns": ["치찰", "시빌", "ㅅ.*ㅆ", "ㅈ.*ㅊ", "마찰음", "파찰음"],
+      "summary": "공식 표준 발음법은 ‘치찰음’이라는 하나의 범주명보다 ㅅ·ㅆ을 마찰음, ㅈ·ㅉ·ㅊ을 파찰음으로 나누어 설명합니다. 넓은 음운 분류에서 치찰 계열을 물으면 이 자음들을 함께 설명할 수 있습니다.",
+      "condition": "질문이 음운 분류인지, 실제 발음 변화인지 먼저 구분해야 합니다. 실제 변화 질문이면 해당 단어의 연음·구개음화·경음화 같은 규칙을 우선 찾습니다.",
+      "examples": [
+        {"form": "ㅅ·ㅆ", "pronunciation": "마찰음 계열", "change": "공기가 좁은 틈을 지나며 마찰", "note": ""},
+        {"form": "ㅈ·ㅉ·ㅊ", "pronunciation": "파찰음 계열", "change": "막았다가 마찰하여 내는 소리", "note": ""}
+      ],
+      "source": {
+        "name": "표준 발음법",
+        "clause": "제2항 및 해설",
+        "file": "knowledge_base/official/markdown/standard-language-pronunciation.md",
+        "url": "https://korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002"
+      }
+    }
+  ]
+}

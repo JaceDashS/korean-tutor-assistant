@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import unittest
+import time
+from unittest.mock import patch
+
+from PySide6.QtCore import QCoreApplication
+
+from src.korean_tutor_assistant.controller import Controller
+from src.korean_tutor_assistant.models import Suggestion, Utterance
+from src.korean_tutor_assistant.state import State
+
+
+class _FakeLlm:
+    def answer(self, utterance: Utterance, detailed: bool = False, **kwargs: object) -> str:
+        return "튜터 답변"
+
+    def reply(
+        self,
+        utterance: Utterance,
+        selected_text: str,
+        **kwargs: object,
+    ) -> str:
+        return "그렇군요. 더 이야기해 주세요."
+
+    def suggestions(self, utterance: Utterance, **kwargs: object) -> list[Suggestion]:
+        return [
+            Suggestion(1, "첫 번째 후속 문장", "확장"),
+            Suggestion(2, "두 번째 후속 문장", "질문"),
+            Suggestion(3, "세 번째 후속 문장", "전환"),
+        ]
+
+
+class ControllerFlowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QCoreApplication.instance() or QCoreApplication([])
+
+    def _controller(self) -> Controller:
+        with patch.object(Controller, "_prepare_llm"), patch.object(Controller, "_prepare_stt"):
+            controller = Controller()
+        controller.llm = _FakeLlm()
+        self.addCleanup(controller.shutdown)
+        return controller
+
+    def _offer(self, controller: Controller) -> None:
+        controller.conv.offer([
+            Suggestion(1, "부산에서 무엇을 먹었어요?", "질문"),
+            Suggestion(2, "부산에서 무엇을 했어요?", "질문"),
+            Suggestion(3, "다음에는 어디에 가고 싶어요?", "전환"),
+        ])
+
+    def test_unmatched_direct_input_resolves_to_fourth_choice(self) -> None:
+        controller = self._controller()
+        self._offer(controller)
+        resolved: list[tuple[int, float, str]] = []
+        controller.selection_resolved.connect(
+            lambda index, score, text: resolved.append((index, score, text))
+        )
+
+        controller.submit("me", "오늘은 전혀 다른 이야기를 할래요")
+
+        self.assertEqual(resolved[0][0], 4)
+        self.assertEqual(resolved[0][2], "그 외")
+        self.assertEqual(controller.conv.state, State.AWAITING_REPLY)
+        self.assertEqual(controller.conv.thread.chosen[-1].index, 4)
+
+    def test_developer_mode_adds_counterpart_to_transcript_and_offers_next_choices(self) -> None:
+        controller = self._controller()
+        controller.last_counterpart = Utterance(
+            source="them", text="지난 주말에 부산 다녀왔어요", lang="ko", kind="chat"
+        )
+        self._offer(controller)
+        controller.set_developer_mode(True)
+        controller._run_llm = lambda operation, fallback, on_success, **_: on_success(operation())
+
+        transcript: list[tuple[str, str]] = []
+        generated_contexts: list[Utterance] = []
+        controller.transcript_added.connect(
+            lambda utt: transcript.append((utt.source, utt.text))
+        )
+        controller.suggestions_ready.connect(
+            lambda utt, _suggestions: generated_contexts.append(utt)
+        )
+
+        controller.submit("me", "부산에서 무엇을 먹었어요?")
+
+        self.assertEqual(transcript[0][0], "me")
+        self.assertEqual(transcript[1], ("them", "그렇군요. 더 이야기해 주세요."))
+        self.assertTrue(generated_contexts[-1].developer_generated)
+        self.assertEqual(controller.conv.state, State.SUGGESTED)
+        self.assertEqual(len(controller.conv.pending), 3)
+
+    def test_async_llm_result_reaches_controller(self) -> None:
+        controller = self._controller()
+        results: list[str] = []
+
+        controller._run_llm(
+            lambda: "비동기 결과",
+            lambda: "fallback",
+            results.append,
+        )
+
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not results:
+            self.app.processEvents()
+            time.sleep(0.01)
+
+        self.assertEqual(results, ["비동기 결과"])
+
+    def _drain(self, done) -> None:
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not done():
+            self.app.processEvents()
+            time.sleep(0.01)
+
+    def test_later_suggestion_request_keeps_pending_answer(self) -> None:
+        controller = self._controller()
+        answers: list[str] = []
+        suggestions: list[str] = []
+
+        controller._run_llm(lambda: "답변", lambda: "", answers.append, channel="answer")
+        controller._run_llm(lambda: "제안", lambda: "", suggestions.append, channel="suggestions")
+        self._drain(lambda: answers and suggestions)
+
+        self.assertEqual(answers, ["답변"])
+        self.assertEqual(suggestions, ["제안"])
+
+    def test_question_discards_pending_suggestions(self) -> None:
+        controller = self._controller()
+        answers: list[str] = []
+        suggestions: list[str] = []
+
+        controller._run_llm(lambda: "제안", lambda: "", suggestions.append, channel="suggestions")
+        controller._run_llm(lambda: "답변", lambda: "", answers.append, channel="answer")
+        self._drain(lambda: answers)
+
+        self.assertEqual(answers, ["답변"])
+        self.assertEqual(suggestions, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

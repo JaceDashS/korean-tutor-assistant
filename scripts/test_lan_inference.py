@@ -143,11 +143,11 @@ class ControllerBoundaryTests(unittest.TestCase):
         self.assertIsInstance(controller.stt, RemoteSttEngine)
         fallback = []
         results = []
-        controller._on_llm_error(0, "disconnected", lambda: fallback.append(1) or "mock", results.append)
+        controller._on_llm_error(("answer", 0), "disconnected", lambda: fallback.append(1) or "mock", results.append)
         self.assertEqual(fallback, [])
         self.assertEqual(results, [])
         controller.set_developer_mode(True)
-        controller._on_llm_error(0, "disconnected", lambda: "mock", results.append)
+        controller._on_llm_error(("answer", 0), "disconnected", lambda: "mock", results.append)
         self.assertEqual(results, ["mock"])
 
     def test_stale_reply_cannot_overwrite_reset_state(self):
@@ -156,9 +156,10 @@ class ControllerBoundaryTests(unittest.TestCase):
             controller = Controller()
         self.addCleanup(controller.shutdown)
         results = []
-        request_id = controller._llm_request_id
-        controller.reset()
-        controller._on_llm_result(request_id, "stale", results.append)
+        for channel in ("answer", "suggestions", "reply"):
+            request_id = (channel, controller._llm_generation[channel])
+            controller.reset()
+            controller._on_llm_result(request_id, "stale", results.append)
         self.assertEqual(results, [])
 
 

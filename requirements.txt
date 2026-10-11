@@ -1,0 +1,2 @@
+# 앱과 AI의 전체 개발 구성. CUDA 패키지는 Windows에서만 설치한다.
+-e .[app,ai,cuda]

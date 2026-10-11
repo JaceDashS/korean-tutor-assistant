@@ -12,6 +12,7 @@ from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .protocol import API_VERSION, MAX_AUDIO_FRAMES, MAX_BODY_BYTES, SAMPLE_RATE, decode_context, decode_utterance
 
+from ..config import OLLAMA_HOST
 from .settings import ServerSettings, LLM_OPTIONS, STT_OPTIONS
 from .ollama_admin import OllamaAdmin
 
@@ -33,7 +34,7 @@ class InferenceService:
         if self.llm is None:
             from ..llm.ollama_engine import OllamaEngine
             self.llm = OllamaEngine(model=self.settings.llm_model,
-                                    host=os.environ.get("KTA_OLLAMA_URL", "http://127.0.0.1:11434"),
+                                    host=os.environ.get("KTA_OLLAMA_URL", OLLAMA_HOST),
                                     context=self.settings.context, keep_alive=self.settings.keep_alive)
         return self.llm
 

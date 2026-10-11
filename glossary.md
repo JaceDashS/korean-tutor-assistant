@@ -23,3 +23,13 @@
 ## 가상 오디오 입력
 - Definition: macOS에서 통화 출력음을 입력 장치로 전달하는 별도 오디오 장치. 내 마이크와 다른 입력으로 선택한다.
 - Code: audio.devices.counterpart, KTA_LOOPBACK_DEVICE.
+
+## LLM 요청 채널
+- Definition: 앱이 AI 서버에 보내는 LLM 요청의 종류(answer, suggestions, reply). 같은 채널의 새 요청이 오면 이전 결과를 버린다. 질문 답변(answer)은 대기 중인 제안·시뮬레이션 응답을 함께 무효화한다.
+- Code: `LLM_CHANNELS`, `Controller._run_llm(channel=...)`, `Controller._invalidate_llm`.
+- Avoid: "요청 ID"(채널 구분 없는 단일 번호를 뜻하던 이전 방식).
+
+## 핵심어 슬롯
+- Definition: 제안 하나가 담는 짧은 대화 방향(예: "무슨 음식", "다음 계획"). 화면에는 핵심어로 표시하고, 내 발화와는 슬롯의 대조 표현으로 맞춘다.
+- Code: `Suggestion.text`, `Suggestion.intent`, `Suggestion.match_terms`.
+- Avoid: "제안 문장"(초기 설계의 완성 문장형 제안과 구분).
