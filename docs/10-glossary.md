@@ -8,3 +8,15 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 
 ## Runtime
 각 Mac의 로컬 Python 가상환경과 Ollama 실행 파일. 공유 소스와 분리한다.
+
+## Decode Throughput
+- Definition: 모델이 생성 완료 상태에서 출력한 토큰 수를 생성 시간으로 나눈 값.
+- Code: Ollama `eval_count`, `eval_duration`
+- Avoid: 전체 요청 지연과 같은 의미로 사용하지 않는다.
+- Related: [Model Structure Experiment](design/10-mac-model-lab.md#model-structure-experiment)
+
+## Prompt Processing
+- Definition: 출력 토큰을 만들기 전에 입력 토큰을 모델이 처리하는 단계.
+- Code: Ollama `prompt_eval_count`, `prompt_eval_duration`
+- Notes: 흔히 prefill이라고 부른다. 첫 출력 지연에는 모델 적재와 요청 처리도 포함될 수 있다.
+- Related: [Model Structure Experiment](design/10-mac-model-lab.md#model-structure-experiment)

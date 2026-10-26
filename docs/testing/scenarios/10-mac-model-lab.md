@@ -12,6 +12,12 @@
 - Steps: UI에서 서버와 모델 선택 후 반복 측정
 - Expected result: 모델별 출력, 첫 출력 지연, 전체 지연, 처리량 기록; 오류와 미검토 품질은 명시
 
+## Model Structure Experiment
+- Design: [Mac Model Lab](../../design/10-mac-model-lab.md#model-structure-experiment)
+- Input: 32GB Mac에 설치된 `qwen3.5:9b`와 `qwen3.6:35b`; 41개 입력 토큰으로 256개 출력 토큰을 만드는 프롬프트; 약 101개와 1001개 입력 토큰인 별도 합성 프롬프트
+- Steps: `/api/show`로 아키텍처·양자화·runner를 확인한다. 각 모델을 워밍업한 뒤 256개 출력 토큰을 세 번 생성한다. 이어 각 입력 길이에서 출력 한도를 8개로 두고 세 번 생성하며 매번 첫 토큰을 바꾼다. `eval_count`와 `eval_duration`, `prompt_eval_count`와 `prompt_eval_duration`을 따로 저장한다.
+- Expected result: 고정 출력 반복은 모두 256개 토큰으로 끝나고, 각 입력 길이 반복은 101개 또는 1001개 토큰과 0보다 큰 입력 처리 시간을 기록한다. 모델 설정을 바꾸지 않으며 결과를 해당 Ollama 배포 조합의 측정값으로 해석한다.
+
 ## Authentication
 - Input: 토큰 없는 API 요청
 - Steps: health 호출
