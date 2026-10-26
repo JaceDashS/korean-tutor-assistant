@@ -1,23 +1,23 @@
-# korean-tutor-assistant
+# Korean Tutor Assistant
 
 화상통화의 상대 음성과 내 마이크를 분리해 처리하고, 답변과 대화 제안을 화면에 표시하는
 한국어 튜터 오버레이입니다.
 
-## 두 컴퓨터 LAN 실행
+## LAN Deployment
 
 앱 PC는 화면·캡처·녹음을 담당하고 AI PC는 Qwen·Whisper·지식 검색을 담당합니다.
 앱 PC에는 requirements-app.txt, AI PC에는 requirements-ai.txt를 설치합니다.
-[설치·실행·통신 구조](docs/lan-deployment.md)를 따라 AI 서버를 먼저 시작하고
+[설치·실행·통신 구조](docs/guides/20-lan-deployment.md)를 따라 AI 서버를 먼저 시작하고
 앱에 KTA_AI_URL과 양쪽에 같은 KTA_AI_TOKEN을 설정하세요.
 
-## macOS·Windows와 모델 선택
+## Platforms and Models
 
 앱과 AI 서버 모두 macOS/Windows 실행 경로를 지원합니다. 앱의 AI 서버 모델에서
 LLM·Whisper 크기를 선택합니다. 기본값은 16GB 메모리 가이드의 Qwen 3B + Whisper small입니다.
-[플랫폼·모델 선택·배포 ZIP 안내](docs/models-and-platforms.md)를 참고하세요.
+[플랫폼·모델 선택·배포 ZIP 안내](docs/guides/30-models-and-platforms.md)를 참고하세요.
 Mac 통화 녹음은 가상 오디오 입력과 마이크 권한 설정이 필요합니다.
 
-## 환경 진단
+## Environment Checks
 
 ```powershell
 .venv\Scripts\python.exe scripts\check_env.py --role app
@@ -25,13 +25,13 @@ Mac 통화 녹음은 가상 오디오 입력과 마이크 권한 설정이 필�
 
 AI 컴퓨터에서는 `--role ai --full`로 GPU와 실제 STT 모델을 확인합니다.
 
-## 녹음
+## Recording
 
 컨트롤 창의 `대화 녹음 시작` 버튼으로 녹음을 명시적으로 시작합니다. 녹음 중지 시
 `recordings/session-*/` 아래에 상대 루프백 `them.wav`, 내 마이크 `me.wav`, 세션 정보
 `manifest.json`이 저장됩니다. 기본값은 녹음하지 않는 상태입니다.
 
-## 개발자 시뮬레이션
+## Developer Simulation
 
 개발자 시뮬레이션을 켠 뒤 처음에는 프리셋으로 상대 발화를 한 번 시작하고, 그 뒤에는
 `내 발화` 입력창에 직접 문장을 입력합니다. 입력 문장은 오버레이의 1~3번 제안과
@@ -53,9 +53,9 @@ AI 서버 모델 설정으로 변경할 수 있습니다.
 앱 프로세스에는 모델을 적재하지 않습니다. 텍스트 시뮬레이션은
 STT를 건너뛰어 준비된 Qwen 3B를 호출합니다. LAN 연결이나 추론에 실패하면 오류를 표시합니다. 개발자 시뮬레이션을 켠 경우에만
 화면 검증을 위해 `mock_engine`으로 대체합니다. 개발자 마이크 테스트의 부분·최종 전사는 원격 Whisper를 사용합니다.
-통화 루프백의 자동 전사 연결은 다음 오디오 단계에서 진행합니다.
+실시간 듣기는 상대와 마이크 음성을 발화 단위로 전사합니다. 실제 통화 장치별 임계값 조정은 별도 검증이 필요합니다.
 
-## 현재 보류된 작업
+## Model Lab
 
-모델별 품질·지연시간 비교는 현재 구현 범위에서 실행하지 않으며, `PLAN.md`의 TODO로
-관리합니다.
+Mac 모델 서버와 비교 UI는 [Model Lab 안내](docs/guides/10-mac-model-lab.md)를 참고하세요.
+모델별 실제 측정 결과와 한계는 [벤치마크](docs/benchmarks/10-mac-model-lab.md)에 기록합니다.

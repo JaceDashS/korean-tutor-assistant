@@ -1,13 +1,13 @@
-# 한국어 규칙 자료 수집 목록
+# Korean Knowledge Sources
 
 > 목적: 한국어 튜터의 로컬 지식베이스를 만들기 위한 공식 원자료 목록이다.
 > 현재 단계에서는 코드와 앱 동작을 변경하지 않고, 출처와 수집 기준만 정리한다.
 
-## 실제 수집 현황
+## Collection Status
 
-출처 목록을 확인한 뒤, 국립국어원 어문 규범 4종의 원문 HTML과 검색용 Markdown, 한국어교수학습샘터 초급·중급 문법·표현 고유 항목 257개의 원문과 Markdown을 추가로 수집했다. 상세 파일 목록과 검증 범위는 [공식 자료 수집 README](knowledge_base/official/README.md)에 기록했다.
+출처 목록을 확인한 뒤, 국립국어원 어문 규범 4종의 원문 HTML과 검색용 Markdown, 한국어교수학습샘터 초급·중급 문법·표현 고유 항목 257개의 원문과 Markdown을 추가로 수집했다. 상세 파일 목록과 검증 범위는 [공식 자료 수집 README](../../knowledge_base/official/README.md)에 기록했다.
 
-## 수집 기준
+## Collection Criteria
 
 - 규정 원문은 국립국어원 `한국어 어문 규범`을 최우선 출처로 삼는다.
 - 한국어 학습용 설명은 국립국어원 `한국어교수학습샘터`를 우선 사용한다.
@@ -16,9 +16,9 @@
 - 각 항목에는 원문 출처, 확인일, 규정 또는 문서의 위치를 함께 기록한다.
 - 원문을 그대로 대량 재배포하지 않고, 필요한 경우 출처를 표시한 요약·구조화 자료로 만든다.
 
-## 1. 규범 원문 — 최우선
+## Official Rules
 
-### 한국어 어문 규범
+### Korean Language Regulations
 
 - 출처: [한국어 어문 규범](https://korean.go.kr/kornorms/main/main.do)
 - 제공 기관: 문화체육관광부 국립국어원
@@ -46,7 +46,7 @@
     - 표기상의 유의점
   - 규정별 항목 연혁과 용례 찾기
 
-### 규범 자료실
+### Regulation Resources
 
 - 출처: [한국어 어문 규범 자료실](https://www.korean.go.kr/kornorms/refr/refrList.do)
 - 활용 대상:
@@ -58,9 +58,9 @@
   - 규정별 과거 고시와 개정 자료
 - 주의: 자료실의 해설·개정 자료는 규정 원문과 별도 문서로 저장하고, 최신 시행 규정과 연결한다.
 
-## 2. 한국어 교육 자료 — 학습 설명용
+## Educational Resources
 
-### 문법·표현 내용 검색
+### Grammar and Expressions
 
 - 출처: [한국어교수학습샘터 문법·표현 내용 검색](https://kcenter.korean.go.kr/kcenter/search/dgrammar/view.do?id=31&mode=view)
 - 제공 기관: 국립국어원 한국어교수학습샘터
@@ -75,7 +75,7 @@
   - 유사 문법과 비교
 - 활용 목적: 사용자가 “왜 이 표현을 쓰나요?”, “비슷한 표현과 무엇이 다른가요?”라고 물을 때의 설명 근거로 사용한다.
 
-### 한국어 표준 교육과정
+### Standard Korean Curriculum
 
 - 출처: [한국어 표준 교육과정](https://kcenter.korean.go.kr/kcenter/research/korStd.do)
 - 활용 목적:
@@ -83,7 +83,7 @@
   - 초급·중급·고급별 설명 깊이 조정
   - 튜터 답변의 교육 순서와 범위 설정
 
-### 국제 통용 한국어 표준 교육과정
+### International Korean Curriculum
 
 - 출처: [국제 통용 한국어 표준 교육과정](https://kcenter.korean.go.kr/kcenter/intnsnal/intnal.do)
 - 활용 목적:
@@ -91,9 +91,9 @@
   - 말하기·듣기·읽기·쓰기 기능별 학습 목표 연결
   - 한국어 학습자에게 필요한 문법·발음·어휘 자료 선별
 
-## 3. 사전 자료 — 뜻·품사·용례 확인용
+## Dictionaries
 
-### 표준국어대사전
+### Standard Korean Dictionary
 
 - 출처: [표준국어대사전](https://stdict.korean.go.kr/)
 - 제공 기관: 국립국어원
@@ -104,7 +104,7 @@
   - 표준어·비표준어 및 관련어 확인
 - 주의: 사전 뜻풀이와 어문 규범의 규칙을 별도 근거로 기록한다.
 
-### 한국어기초사전
+### Basic Korean Dictionary
 
 - 출처: [한국어기초사전](https://krdict.korean.go.kr/?lang=ko)
 - 제공 기관: 국립국어원
@@ -114,7 +114,7 @@
   - 일본어·영어 등 학습자 언어로 된 보조 설명
 - 확인 사항: 한국어기초사전은 초급 학습자에게 유용한 학습 사전이므로, 규정의 최종 판정은 어문 규범과 함께 확인한다.
 
-### 우리말샘
+### Open Korean Dictionary
 
 - 출처: [우리말샘](https://opendict.korean.go.kr/m/main)
 - 활용 대상:
@@ -122,9 +122,9 @@
   - 다양한 실제 용례 탐색
 - 주의: 사용자 참여형 사전이므로 규정의 최우선 근거가 아니라 보조 자료로만 사용한다.
 
-## 4. 상담·사례 자료 — 해설과 예외 탐색용
+## Consultation Resources
 
-### 온라인가나다
+### Online Consultation
 
 - 출처: [국립국어원 온라인가나다](https://www.korean.go.kr/front/onlineQna/onlineQnaList.do?mn_id=21)
 - 활용 대상:
@@ -135,7 +135,7 @@
   - 최근 2년 자료가 공개되므로 장기 보관할 때 수집일을 기록한다.
   - 답변이 학설 차이나 범위 밖의 질문을 언급하는 경우, 확정 규칙으로 저장하지 않고 `해설` 또는 `주의`로 표시한다.
 
-## 신뢰도 분류
+## Reliability Levels
 
 | 등급 | 자료 | 지식베이스 사용 방법 |
 |---|---|---|
@@ -147,7 +147,7 @@
 | B | 온라인가나다 | 실제 사례와 해설, 규칙 보조 |
 | C | 우리말샘 | 신어·지역어·용례 탐색 보조 |
 
-## 문서화 형식
+## Documentation Format
 
 각 규칙 또는 문법 항목은 나중에 다음 메타데이터를 붙여 Markdown으로 정리한다.
 
@@ -172,7 +172,7 @@ status: collected | reviewed | ready
 4. 적용되지 않는 경우와 주의점
 5. 공식 출처와 해당 항목
 
-## 다음 수집 순서
+## Collection Order
 
 1. 한글 맞춤법과 띄어쓰기
 2. 표준 발음법
@@ -182,6 +182,6 @@ status: collected | reviewed | ready
 6. 초급·중급·고급 수준 연결
 7. 자주 묻는 온라인가나다 사례
 
-## 저작권 및 이용허락 메모
+## Copyright and Licenses
 
 국립국어원 한국어교수학습샘터는 자료별 공공누리 유형과 출처 표시 조건을 확인하도록 안내한다. 따라서 규정 원문, 교육 자료, 사전 자료를 같은 방식으로 복제하지 않고, 자료별 이용 조건을 확인한 뒤 요약·링크·출처 메타데이터 중심으로 지식베이스에 넣는다.

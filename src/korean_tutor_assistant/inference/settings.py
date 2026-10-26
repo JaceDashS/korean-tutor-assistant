@@ -18,6 +18,9 @@ class ModelOption:
 
 
 LLM_OPTIONS = (
+    ModelOption("qwen3.5:4b", "Qwen 3.5 4B · 속도 비교", 5.5, "2초 목표 비교 후보; 품질 확인 필요"),
+    ModelOption("qwen3.5:9b", "Qwen 3.5 9B · 비교 후보", 9.0, "16GB 후보; 실제 지연과 메모리 확인 필요"),
+    ModelOption("qwen3.6:35b", "Qwen 3.6 35B MoE · 32GB 비교", 25.0, "32GB 이상; GPU 적재와 메모리 실측 필요"),
     ModelOption("qwen2.5:1.5b-instruct-q4_K_M", "Qwen 2.5 1.5B · 가볍게", 2.5, "속도 우선"),
     ModelOption("qwen2.5:3b-instruct-q4_K_M", "Qwen 2.5 3B · 기본", 4.0, "한국어 튜터 기본값"),
     ModelOption("qwen3:4b", "Qwen 3 4B · 균형", 5.0, "생각 모드를 끄고 실행"),

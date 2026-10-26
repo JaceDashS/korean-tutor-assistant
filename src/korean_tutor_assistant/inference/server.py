@@ -216,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return
-        if self.path not in {"/v1/prepare", "/v1/llm", "/v1/stt", "/v1/config"}:
+        if self.path not in {"/v1/prepare", "/v1/llm", "/v1/stt", "/v1/config", "/v1/benchmark"}:
             self._send(404, {"error": "not found"})
             return
         try:
@@ -233,7 +233,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("request must be an object")
             service = self.server.service
-            if self.path == "/v1/config":
+            if self.path == "/v1/benchmark":
+                from .benchmark import measure
+                result = measure(service, data.get("text"), data.get("expected_model"))
+            elif self.path == "/v1/config":
                 result = service.configure(data)
             elif self.path == "/v1/prepare":
                 result = service.prepare(data.get("engine"))

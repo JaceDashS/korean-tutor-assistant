@@ -10,3 +10,10 @@ node_modules/
 *.egg-info/
 dist/
 build/
+
+# Local work files
+tmp/
+scripts/debug/
+docs/.agent/
+# Private copy documents
+*.private - *

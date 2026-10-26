@@ -54,6 +54,12 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ServerSettings(**values).validate()
 
+    def test_new_candidates_respect_host_memory(self):
+        ServerSettings(llm_model="qwen3.5:9b").validate()
+        ServerSettings(llm_model="qwen3.6:35b", memory_gb=32).validate()
+        with self.assertRaisesRegex(ValueError, "memory"):
+            ServerSettings(llm_model="qwen3.6:35b", memory_gb=16).validate()
+
     def test_environment_overrides(self):
         with patch.dict(os.environ, {"KTA_LLM_MODEL": "qwen3:4b", "KTA_STT_MODEL": "base", "KTA_MEMORY_GB": "16"}, clear=True):
             settings = ServerSettings.from_environment()
@@ -103,7 +109,7 @@ class ModelApiTests(unittest.TestCase):
 
     def test_catalog_and_model_switch_release_old_models(self):
         catalog = self.client.models()
-        self.assertEqual(len(catalog["llm"]), 6)
+        self.assertEqual({row["id"] for row in catalog["llm"]}, {row.id for row in LLM_OPTIONS})
         self.assertTrue(all(item["installed"] for item in catalog["llm"]))
         result = self.client.configure("qwen3:4b", "base")
         self.assertEqual(result["settings"]["llm_model"], "qwen3:4b")

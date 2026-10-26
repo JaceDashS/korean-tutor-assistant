@@ -1,8 +1,8 @@
-# 두 컴퓨터 LAN 구성
+# LAN Deployment
 
-macOS/Windows 공용 배포와 모델 선택은 [플랫폼·모델 안내](models-and-platforms.md)를 참고한다.
+macOS/Windows 공용 배포와 모델 선택은 [플랫폼·모델 안내](30-models-and-platforms.md)를 참고한다.
 
-## 역할과 데이터 흐름
+## Roles and Data Flow
 
 앱 컴퓨터는 GUI·오디오 캡처·녹음·대화 상태·선택 판정을 담당한다.
 AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 담당한다.
@@ -19,7 +19,7 @@ AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 �
 현재 마이크 테스트는 기존의 부분/최종 전사 경로를 원격 STT로 연결한다.
 통화 루프백의 자동 전사 연결은 기존 미구현 단계이며 이번 변경에서도 별도 후속 작업이다.
 
-## AI 컴퓨터 실행 (Windows PowerShell, Python 3.12 이상)
+## AI Server Setup
 
 두 컴퓨터에 저장소를 복사하고 프로젝트 루트에서 실행한다.
 AI PC에는 knowledge_base/도 함께 있어야 한다. 저장소 실행은 editable 설치하고 배포 ZIP은 공식 자료가 포함된 wheel로 설치한다.
@@ -38,7 +38,7 @@ Windows 방화벽에서 사설 LAN의 앱 PC 주소에 대해 TCP 8765 접근을
 Ollama 포트 11434는 LAN에 공개할 필요가 없다.
 AI PC의 IPv4 주소는 ipconfig로 확인하고 DHCP 예약으로 고정하는 편이 좋다.
 
-## 앱 컴퓨터 실행
+## App Setup
 
 ~~~powershell
 python -m venv .venv
@@ -53,7 +53,7 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 토큰을 버전 관리 파일에 넣지 않는다. 환경 변수는 해당 PowerShell 세션에만 유지된다.
 같은 PC에서 개발할 때에도 AI 서버와 앱을 별도 프로세스로 실행한다.
 
-## 설정
+## Configuration
 
 | 변수 | 실행 위치 | 기본값 |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8�
 서버 기본 바인딩은 localhost이며 LAN 사용은 --host로 명시한다.
 토큰 인증은 접근을 제한하지만 HTTP는 암호화하지 않는다. 이 구성은 신뢰할 수 있는 사설 LAN용이다.
 
-## API와 실패 처리
+## API and Errors
 
 모든 엔드포인트에 Authorization: Bearer <token>이 필요하다.
 응답은 api_version=1을 포함한다.
@@ -89,10 +89,10 @@ CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8�
 개발자 시뮬레이션을 켠 경우에만 기존 목업 응답을 허용한다.
 부분 전사는 누적 음성을 다시 전송하는 방식으로, 증분 스트리밍이나 자동 재전송은 사용하지 않는다.
 
-## 검증과 후속 작업
+## Validation and Follow Up
 
 앱 PC: scripts/check_env.py --role app으로 오디오 장치와 LAN API를 검사한다.
 AI PC: scripts/check_env.py --role ai --full로 GPU·Whisper·Ollama를 검사한다.
 마이크 테스트는 개발자 시뮬레이션을 켠 뒤 발화하여 부분·최종 전사와 선택 표시를 확인한다.
 실제 두 PC의 지연시간과 모델 동시 상주 VRAM은 해당 하드웨어에서 측정해야 한다.
-후속 단계는 루프백 자동 전사, 증분 스트리밍, 요청 취소와 모델별 지연시간 비교다.
+실시간 듣기는 구현되어 있으며 실제 통화 장치 검증, 증분 스트리밍, 요청 취소는 후속 과제다. Mac 모델별 지연 비교는 [Model Lab](10-mac-model-lab.md)에서 실행한다.

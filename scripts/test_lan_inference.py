@@ -5,6 +5,9 @@ import os
 import sys
 import threading
 import unittest
+import tempfile
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.request import Request, urlopen
@@ -14,6 +17,27 @@ import numpy as np
 from korean_tutor_assistant.inference.client import InferenceClient, InferenceError, RemoteLlmEngine, RemoteSttEngine
 from korean_tutor_assistant.inference.server import InferenceService, create_server
 from korean_tutor_assistant.models import Utterance, Suggestion
+
+
+class ModelLabReviewTests(unittest.TestCase):
+    def test_review_is_saved_and_rejects_traversal_and_in_progress_results(self):
+        from model_lab import Lab
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.json"
+            config.write_text('{"servers":{}}', encoding="utf-8")
+            result_path = root / "123.json"
+            result_path.write_text('{"complete":true,"rows":[{"quality":"unreviewed"}]}', encoding="utf-8")
+            lab = Lab(config, root)
+            lab.call(dict(action="review", id="123", index=0, rating="partial"))
+            self.assertEqual(json.loads(result_path.read_text())["rows"][0]["quality"], "partial")
+            with self.assertRaisesRegex(ValueError, "invalid result id"):
+                lab.call(dict(action="review", id="../123", index=0, rating="partial"))
+            with self.assertRaisesRegex(ValueError, "invalid sample"):
+                lab.call(dict(action="review", id="123", index=-1, rating="partial"))
+            result_path.write_text('{"complete":false,"rows":[{}]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "still running"):
+                lab.call(dict(action="review", id="123", index=0, rating="partial"))
 
 
 class FakeLlm:
@@ -45,6 +69,16 @@ class FakeStt:
 
 
 class LanInferenceTests(unittest.TestCase):
+    def test_benchmark_endpoint_auth_validation_and_dispatch(self):
+        with self.assertRaises(InferenceError):
+            InferenceClient(self.client.url, "wrong", 2).request("/v1/benchmark", {"text": "부산에 갔어요"})
+        with self.assertRaises(InferenceError):
+            self.client.request("/v1/benchmark", {"text": ""})
+        with self.assertRaisesRegex(InferenceError, "model changed"):
+            self.client.request("/v1/benchmark", {"text": "부산에 갔어요", "expected_model": "different"})
+        with patch("korean_tutor_assistant.inference.benchmark.measure", return_value={"total_s": 0.5}):
+            self.assertEqual(self.client.request("/v1/benchmark", {"text": "부산에 갔어요"})["total_s"], 0.5)
+
     def setUp(self):
         self.llm, self.stt = FakeLlm(), FakeStt()
         self.service = InferenceService(self.llm, self.stt)

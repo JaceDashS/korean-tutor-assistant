@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest.mock import patch
+from io import BytesIO
+from types import SimpleNamespace
 
 from src.korean_tutor_assistant.config import DEFAULT_LLM_MODEL
 from src.korean_tutor_assistant.llm.ollama_engine import OllamaEngine, OllamaError
@@ -9,6 +12,36 @@ from src.korean_tutor_assistant.models import Utterance
 
 
 class OllamaEngineTests(unittest.TestCase):
+    def test_benchmark_preserves_invalid_model_output_as_failure(self):
+        from src.korean_tutor_assistant.inference.benchmark import MeasuredEngine, measure, summarize
+        from src.korean_tutor_assistant.inference.server import InferenceService
+        service = InferenceService(admin=SimpleNamespace(host="http://localhost:11434", _request=lambda *_: {"models": []}))
+
+        def invalid(engine, *args, **kwargs):
+            engine.measurement = {"raw_output": "invalid JSON"}
+            return "invalid JSON"
+
+        with patch.object(MeasuredEngine, "_generate", invalid):
+            result = measure(service, "부산에 다녀왔어요")
+        self.assertIn("error", result)
+        self.assertEqual(result["raw_output"], "invalid JSON")
+        self.assertEqual(summarize([result])["failures"], 1)
+
+    def test_measured_engine_stream_and_incomplete_response(self):
+        from src.korean_tutor_assistant.inference.benchmark import MeasuredEngine, summarize
+        engine = MeasuredEngine(model="qwen3.6:35b")
+        stream = b'{"response":"hello","done":false}\n{"done":true,"eval_count":2,"eval_duration":1000000000}\n'
+        with patch("src.korean_tutor_assistant.inference.benchmark.urlopen", return_value=BytesIO(stream)) as request:
+            self.assertEqual(engine._generate("system", "prompt", 120), "hello")
+            payload = json.loads(request.call_args.args[0].data)
+            self.assertFalse(payload["think"])
+            self.assertEqual(engine.measurement["tokens_per_s"], 2)
+            self.assertIsNotNone(engine.measurement["first_output_s"])
+        with patch("src.korean_tutor_assistant.inference.benchmark.urlopen", return_value=BytesIO(b'{"response":"x"}\n')):
+            with self.assertRaisesRegex(RuntimeError, "incomplete"):
+                engine._generate("system", "prompt", 120)
+        self.assertEqual(summarize([{"total_s": 1.0}, {"error": "failed"}])["failures"], 1)
+
     def test_default_model_is_qwen_3b(self) -> None:
         self.assertEqual(OllamaEngine().model, DEFAULT_LLM_MODEL)
         self.assertIn("3b", DEFAULT_LLM_MODEL)

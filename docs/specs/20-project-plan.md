@@ -1,4 +1,4 @@
-# korean-tutor-assistant — 구현 플래너
+# Project Plan
 
 > 판단 기준: **낮은 지연시간과 안정성 우선.** 현재 AI 대상은 Mac 통합 메모리 16GB이며, RTX 5060(8GB) 실측은 이전 기준으로 남긴다.
 >
@@ -6,19 +6,19 @@
 
 ---
 
-## 현재 배포 구조 — 두 컴퓨터 LAN (2026-10-02)
+## Current Deployment
 
 - 앱 PC: PySide6 화면, 마이크·루프백 캡처와 녹음, 대화 상태와 선택 판정.
 - AI PC: 인증된 HTTP API, Qwen/Ollama, Whisper, 공식 지식 검색.
 - 앱의 모델 호출은 RemoteLlmEngine·RemoteSttEngine을 통해 AI PC로 보낸다.
-- 설치와 실행: [LAN 배포 문서](docs/lan-deployment.md).
+- 설치와 실행: [LAN 배포 문서](../guides/20-lan-deployment.md).
 - 아래 단계별 계획의 로컬 모델 실행은 AI PC에 해당한다.
 - 현재 AI 대상: Mac 통합 메모리 16GB. 기본 Qwen 3B + Whisper small, 맥락 2048.
 - macOS/Windows 실행 경로와 앱 화면의 모델 선택을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
 - 공용 wheel과 앱용/AI용 설치 ZIP은 scripts/build_distribution.py로 생성한다.
 - TODO: 실제 두 PC에서 연결·지연시간·VRAM 검증, 통화 루프백 자동 전사 연결, 증분 음성 스트리밍.
 
-## 현재 구현 상태와 초기 설계 대비 차이 (2026-10-11)
+## Implementation Status
 
 | 영역 | 초기 설계 | 현재 구현 | 비고 |
 |---|---|---|---|
@@ -37,7 +37,7 @@
 | 설정 | `config/default.yaml` + pydantic-settings | `config.py` 기본값 상수 + `KTA_*` 환경 변수 | 서버 설정은 `inference.settings.ServerSettings` |
 | LLM 요청 정리 | — | 요청 채널(answer/suggestions/reply)별로 오래된 결과를 버린다. 질문 답변은 대기 중인 제안을 무효화하지만 그 반대는 아니다 | `controller._run_llm` |
 
-## 0. 제품 정의
+## Product Definition
 
 **화상통화 양쪽 음성을 듣고, 상대 발화가 질문이면 한국어 답변을, 아니면 대화를 이어갈 한국어 문장 3개를 화면에 띄우는 데스크톱 오버레이. 내 음성은 제안 선택을 판정하고 대화 맥락을 채우는 데 쓴다.**
 
@@ -68,7 +68,7 @@
 
 ---
 
-## 1. 확인된 실행 환경
+## Verified Runtime
 
 | 항목 | 값 | 비고 |
 |---|---|---|
@@ -80,7 +80,7 @@
 | CUDA Toolkit(nvcc) | 없음 | Ollama는 자체 런타임 번들이라 무관. **CTranslate2용 cuDNN은 P1에서 별도 확인** |
 | Git repo | `korean-tutor-assistant` | 폴더·리모트·패키지 모두 이 이름으로 통일 |
 
-### ✅ 해소됨: Blackwell(sm_120) 호환성 — 실측 확인
+### Blackwell Compatibility
 
 **PyTorch는 쓰지 않는다.** faster-whisper는 CTranslate2, Silero VAD는 onnxruntime 기반이라 torch 의존이 없다.
 
@@ -93,7 +93,7 @@
 | 5초 오디오 추론(워밍 후) | **0.24s** — 목표 1.0s 대비 4배 여유 |
 | 첫 추론(콜드) | 1.5s → **STT도 워밍업 대상** |
 
-#### ⚠ 함정: DLL을 설치해도 CTranslate2가 못 찾는다
+#### CUDA DLL Discovery
 `nvidia-cudnn-cu12` / `nvidia-cublas-cu12`는 DLL을 `site-packages/nvidia/*/bin/`에 넣는데,
 이 경로는 기본 DLL 탐색 경로가 아니다. 그대로 두면 이렇게 죽는다:
 
@@ -107,7 +107,7 @@ DLL을 로드하기 때문이다. **PATH 선두에 추가하는 방법만 통하
 
 > CUDA 툴킷(nvcc) 설치는 **불필요**하다. pip 런타임 패키지만으로 동작한다.
 
-### VRAM 예산 (8GB)
+### VRAM Budget
 
 ```
 LLM (3B q4_K_M, ctx 4k)      ~2.2 GB
@@ -116,23 +116,23 @@ STT (whisper turbo, fp16)   ~1.6 GB
 합계                        ~3.8 GB
 ```
 
-#### 이전 실측: 7B는 들어간다 (여유는 없다)
+#### Earlier 7B Measurements
 `ollama ps` 확인 결과 `qwen2.5:7b-instruct-q4_K_M`이 **`size_vram` = 모델 전체 크기**로
 GPU에 통째로 상주한다(ctx 4096). 데스크톱 앱이 3~4GB를 함께 쓰는 상태에서도 동작했다.
 
 다만 이때 **free VRAM이 685MiB까지 떨어진다.** 여기에 STT(~1.6GB)를 얹을 자리는 없다.
 
-#### 새 기본 목표: 3B + STT
+#### Default 3B Target
 `qwen2.5:3b-instruct-q4_K_M`을 기본 LLM으로 사용하고 `large-v3-turbo`를 STT로 함께
 상주시킨다. 계획상 모델 합계는 약 3.8GB이며, 앱 시작 시 두 모델을 백그라운드에서 적재한다.
 
-#### 이번 실행 실측: 3B + STT 동시 적재
+#### Combined Model Measurements
 앱 실행 후 `nvidia-smi`에서 **7045 / 8151MiB 사용**(여유 약 1.1GB)을 확인했다.
 `ollama ps`에서는 Qwen 3B가 2.2GB·100% GPU로 상주했고, Python 프로세스에는 Whisper가
 적재된 상태였다. 이 값에는 현재 데스크톱의 GPU 사용량도 포함되므로 온라인 강의 앱을
 추가로 실행하면 여유가 빠르게 줄 수 있다.
 
-#### 실측: LLM + STT 동시 상주 성공 (여유 ~500MiB)
+#### Concurrent LLM and STT
 | 단계 | free VRAM |
 |---|---|
 | LLM(7B q4) 적재 후 | 2596 MiB |
@@ -152,9 +152,9 @@ GPU에 통째로 상주한다(ctx 4096). 데스크톱 앱이 3~4GB를 함께 쓰
 
 ---
 
-## 2. 기술 선택
+## Technology Choices
 
-### 2.1 오디오 입력 — 이중 스트림 (루프백 + 마이크)
+### Dual Audio Streams
 
 | 스트림 | 소스 | 화자 | 용도 |
 |---|---|---|---|
@@ -165,20 +165,20 @@ GPU에 통째로 상주한다(ctx 4096). 데스크톱 앱이 3~4GB를 함께 쓰
   → P2에서 실제 장치로 둘 다 테스트 후 확정. 둘 다 실패 시 VB-CABLE 가상 오디오 케이블로 우회.
 - 두 스트림 모두 16kHz mono 리샘플링 후 각자 VAD 통과. 세그먼트에 `source` 태그를 붙여 하류로 보낸다.
 
-#### 헤드폰 전제 — 에코 처리 불필요
+#### Headphone Assumption
 **헤드폰/이어폰 사용을 전제한다.** 상대 음성이 공기 중으로 나오지 않으므로 마이크에 섞이지 않고, **AEC(에코 제거)도 마이크 게이팅도 필요 없다.** 두 채널을 그대로 독립 처리하면 된다.
 
 → 스피커를 쓰면 상대 발화가 양쪽 채널에 중복 전사된다. 초기 버전 범위 밖이며, 시작 시 **헤드폰 권장 경고**를 띄운다(§6 리스크).
 
-#### STT 부하 2배 → 단일 워커 + 우선순위 큐
+#### Prioritized Transcription
 두 스트림을 동시에 추론하면 VRAM 경합과 지연 요동이 생긴다. **STT 워커는 하나만 두고 큐로 직렬화한다.**
 - **상대(A) 우선** — 답변 지연이 사용자 체감을 좌우한다.
 - 내 음성(B)은 매칭·기록용이라 수백 ms 늦어도 문제없다. 큐가 밀리면 B를 뒤로 미룬다.
 
-#### 알려진 부작용
+#### Known Side Effects
 루프백은 시스템 전체 소리를 잡는다 → 알림음·음악·다른 탭이 섞임. 대응은 §6 리스크 참고.
 
-### 2.2 STT — faster-whisper
+### Speech Recognition
 
 - **`large-v3-turbo` (CT2), `compute_type=float16`**. CPU fallback 시 `int8` + `small` 강등.
 - **VAD**: Silero VAD(onnxruntime). webrtcvad는 Windows 빌드 이슈로 제외.
@@ -188,7 +188,7 @@ GPU에 통째로 상주한다(ctx 4096). 데스크톱 앱이 3~4GB를 함께 쓰
   - 1.0s 미만 발화는 판정 보류하고 직전 언어 재사용
   - 수동 오버라이드 `--lang ko|ja|en|auto` 제공, 기본 `auto`
 
-### 2.3 발화 분류 — 2단 게이트
+### Utterance Classification
 
 모든 발화를 LLM에 넣으면 GPU가 쉬지 않는다. 두 단계로 거른다.
 
@@ -259,11 +259,11 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 
 휴리스틱과 LLM 모두 완벽할 수 없다. 그래서 **전사 목록의 아무 줄이나 클릭하면 그 줄을 질문으로 승격**시켜 처리한다. 미탐(질문인데 못 잡음)을 사용자가 1클릭으로 복구할 수 있어, 게이트를 공격적으로 잡아도 안전하다.
 
-### 2.4 대화 제안 — 비질문 발화 분기
+### Conversation Suggestions
 
 질문이 아닌 발화에는 **다음에 내가 말할 수 있는 한국어 문장 3개**를 띄운다.
 
-#### 제안 형식: 추상 주제가 아니라 실제 발화 문장
+#### Suggestion Format
 "여행 이야기" 같은 키워드는 쓸모가 적다. 바로 입 밖에 낼 수 있는 문장 + 한 줄 의도로 낸다.
 
 ```
@@ -274,7 +274,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 - 세 문장은 **서로 다른 방향**(확장 / 심화 / 전환)으로 뽑아 선택지가 겹치지 않게 한다.
 - 학습자 난이도를 고려해 지나치게 긴 문장은 피한다.
 
-#### 제안 언어: **상대 언어 + 한국어 뜻 병기**
+#### Suggestion Language
 답변과 제안은 성격이 다르다. **답변은 내가 읽는 것**이라 항상 한국어지만, **제안은 내가 상대에게 말할 문장**이므로 상대 언어여야 실제로 쓸 수 있다.
 
 | 출력 | 소비자 | 언어 |
@@ -289,13 +289,13 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 - 상대가 한국어면 병기 없이 한 줄로 표시(중복이므로).
 - 병기는 **제안 카드에만** 적용. 매칭 대조는 상대 언어 원문 기준으로 한다.
 
-#### 발동 조건: **상대의** 의미있는 비질문 발화마다
+#### Suggestion Trigger
 제안 언어는 직전 상대 발화의 감지 언어를 따른다(대화 중 언어가 바뀌면 함께 전환).
 - 트리거는 항상 상대(A) 발화다. 내 발화(B)는 제안을 만들지 않는다.
 - 짧은 맞장구는 **건너뛴다** — §2.3의 언어별 맞장구 표 + 최소 길이/내용어 수 필터.
 - 매 발화마다 띄우면 화면이 분주하고 LLM 호출이 잦아진다. 반응성과 조용함의 균형점.
 
-#### 갈래 상태 기계 — 제안 생성 시점
+#### Branch State Machine
 내가 제안을 골라 말한 직후가 아니라, **그에 대한 상대의 응답을 듣고 나서** 다음 제안을 만든다.
 
 | 상태 | 의미 | 들어온 입력 | 다음 |
@@ -312,7 +312,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 - `AWAITING_REPLY` 동안 GUI는 **지난 제안 카드를 그대로 두지 않는다.** 내가 고른 문장 + "상대 응답 대기 중" 표시로 바꿔, 이미 지나간 선택지를 다시 누르는 혼선을 막는다.
 - 부수 효과로 **LLM 호출이 줄어든다** — 내 발화마다 제안을 만들지 않으므로.
 
-#### 선택 감지: 내 음성 직접 대조 (+ 클릭 보조)
+#### Selection Detection
 마이크로 **내가 실제로 말한 문장을 듣기 때문에**, 매칭은 추측이 아니라 제안 3개와의 **직접 대조**다. 정확도가 높다.
 
 | 경로 | 정확도 | 동작 |
@@ -324,7 +324,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 - 임계값 이상이면 그 갈래로 이어가고, 미만이면 **대기 제안을 폐기(discard)하고 분류 분기로 되돌아간다.**
 - **내 음성은 질문 분기로 보내지 않는다.** AI에게 묻는 용도가 아니므로 답변을 생성하지 않는다(AI 질의는 텍스트 입력으로).
 
-#### 대기 제안 수명(TTL)
+#### Suggestion Lifetime
 | 조건 | 처리 |
 |---|---|
 | 다음 **내** 발화 1회 | 매칭 시도 대상 |
@@ -333,17 +333,17 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 | 상대 질문이 끼어듦 | 답변 우선, 제안 생략 |
 | 새 제안 생성 | 이전 제안 대체 |
 
-#### 무상태 원칙의 예외
+#### State Exceptions
 답변은 계속 무상태로 둔다. 다만 **제안 생성만 최근 2~3발화(나·상대 양쪽) + 현재 갈래(thread)를 참조**한다. 내 발화가 맥락에 포함되므로 "방금 내가 한 말"을 반복하지 않는 제안이 나온다. 맥락 없이 제안하면 매번 비슷한 문장이 나와 쓸모가 없고, "이어나간다"는 느낌 자체가 갈래 상태를 요구한다.
 - `ConversationThread`: 활성 갈래 id, 선택된 제안 이력, 최근 발화 윈도우. 갈래가 끊기면(매칭 실패) 리셋.
 
 ---
 
-### 2.5 LLM — Ollama
+### Ollama Backend
 
 - **기본 모델은 `qwen2.5:3b-instruct-q4_K_M`** (~2.2GB)로 둔다. 온라인 강의와 STT를 함께 사용하는 환경에서 VRAM 여유를 우선한다.
 - `qwen2.5:7b-instruct-q4_K_M`은 품질·지연시간 비교용 이전 기준으로만 남긴다.
-- **`exaone3.5:7.8b`와의 모델 비교는 TODO로 보류한다.** 현재 기능 구현과 UI·녹음 안정화가 우선이며, 비교 벤치마크를 지금 실행하지 않는다.
+- `exaone3.5:7.8b` 비교는 보류한다. 현재 Mac 비교 대상은 Qwen 3.5 4B와 9B, Qwen 3 8B, Qwen 3.6 35B이며 [실측 기록](../benchmarks/10-mac-model-lab.md)을 따른다.
 - **답변은 턴마다 무상태(stateless)** — 이전 대화를 프롬프트에 넣지 않는다.
   → 컨텍스트가 부풀지 않아 **첫 토큰 지연이 일정하게 유지되고** VRAM도 안정적.
 - **답변 언어는 항상 한국어** (입력이 ja/en이어도). 감지된 언어는 버리지 않고 프롬프트 힌트로만 사용.
@@ -351,11 +351,11 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 - refine과 answer는 **같은 모델**을 쓴다. 별도 소형 모델은 VRAM만 더 먹고 이득이 작다.
 - **시작 시 더미 1회 추론으로 워밍업한다.** 실측: 첫 호출 TTFT **4.4s** vs 이후 **0.2s**. 워밍업이 없으면 첫 질문만 유독 느리다.
 
-#### 모델 선택 시 주의점
+#### Model Selection Notes
 3B 모델의 한국어 문법 설명과 제안 품질은 기존 7B보다 낮을 수 있으므로, 실제 대화 시나리오로
 품질을 다시 측정한다. 개발자용 양방향 시뮬레이션으로 같은 입력을 반복 검증할 수 있다.
 
-#### 기존 기준 실측 (qwen2.5:7b-instruct-q4_K_M, ctx 4096)
+#### Earlier Baseline
 | 항목 | 실측 |
 |---|---|
 | 생성 속도 | **~25 tok/s** |
@@ -364,7 +364,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 | refine JSON 1회 | 중앙값 **1.3s** (20~30토큰) |
 | 즉답(24토큰) | 0.96s |
 
-### 2.6 히스토리 & "자세히" — Retriever 추상화
+### History and Retrieval
 
 **솔직한 평가: 세션 단위 RAG는 지금 단계에선 과설계다.**
 
@@ -372,7 +372,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 
 그래서 **인터페이스만 열어두고 구현은 단순하게** 간다:
 
-#### 공식 규정과 자연어 발음 질문 연결
+#### Pronunciation Knowledge
 
 공식 규정 수집이 완료되면서, 규칙명을 직접 말하지 않는 질문도 처리하도록
 발음 변화 인덱스와 공식 Markdown 키워드 검색을 추가했다. 예를 들어 “왜 같이를
@@ -392,7 +392,7 @@ class Retriever(Protocol):
 
 교체 시 `answer.py`는 손대지 않는다.
 
-#### 질문 분기에는 제안을 내지 않는다
+#### Question Branch
 `kind == question`이면 **답변만** 표시한다. 선택지 3개는 나오지 않는다. 답변 자체가 내가 상대에게 할 말의 근거가 되므로 제안과 역할이 겹치고, 둘을 같이 띄우면 화면만 분주해진다.
 
 | 분기 | 화면에 뜨는 것 |
@@ -400,13 +400,13 @@ class Retriever(Protocol):
 | `question` | 답변(스트리밍) + **"자세히" 버튼** |
 | `chat` | 제안 카드 3개 |
 
-#### 2단 답변: 즉답 → "자세히"(검색 기반)
+#### Two Stage Answers
 | | 트리거 | 근거 | 길이 상한 | 목표 |
 |---|---|---|---|---|
 | **즉답** | 질문 감지 즉시 자동 | 질문 문장만 (무상태) | ~160 토큰 | 첫 토큰 ≤0.8s |
 | **자세히** | 버튼 클릭 | + `Retriever` 수집분 | **~200 토큰** | **완료 ≤10s (하드 상한)** |
 
-#### 자세히 지연 예산 — 10초를 어떻게 지키나
+#### Detailed Answer Budget
 병목은 검색이 아니라 **생성 토큰 수**다. 7B q4 모델이 이 GPU에서 대략 35~50 tok/s이므로, 10초는 곧 **출력 400토큰 남짓**이라는 뜻이다.
 
 **실측 생성 속도는 ~25 tok/s다**(가정했던 35~50보다 느리다). 따라서 10초 = **출력 250토큰 남짓**.
@@ -421,12 +421,12 @@ class Retriever(Protocol):
 - **컨텍스트를 무한정 넣지 않는다.** 검색 결과가 많아도 1,500토큰에서 자른다. 정확도보다 예산 초과가 더 큰 손해다.
 - 첫 토큰은 1초 안에 뜨고 스트리밍되므로, 총 10초여도 체감은 "읽는 중"이다. 버튼에는 경과 표시를 둔다.
 
-#### 하드 타임아웃 정책
+#### Timeout Policy
 10초에 도달하면 **생성을 중단하되 이미 스트리밍된 내용은 확정**한다. 통째로 버리면 사용자가 얻는 게 0이 된다.
 - 중단 시 "이어서 더 보기" 버튼을 제공해 재요청 가능하게 한다.
 - 타임아웃이 반복되면 `max_tokens`를 자동으로 한 단계 낮춘다(200 → 150).
 
-### 2.7 UI — PySide6 데스크톱 GUI
+### Desktop UI
 
 - **항상 위 고정(always-on-top) 오버레이** — 통화 화면 위에 띄우는 용도.
 - 구성: ① 실시간 전사 목록(언어 배지 + 질문/대화 표시) ② 답변 패널(스트리밍) ③ **"자세히" 버튼** ④ **제안 카드 3개(클릭 가능, 선택 시 갈래 확정)** ⑤ 텍스트 입력창 ⑥ **일시정지 토글**.
@@ -434,7 +434,7 @@ class Retriever(Protocol):
 
 ---
 
-## 3. 프로젝트 구조 (현재)
+## Project Structure
 
 ```text
 korean-tutor-assistant/
@@ -460,13 +460,13 @@ korean-tutor-assistant/
 └─ tests/                 # unittest
 ```
 
-### 설정 원칙
+### Configuration Principles
 
 모델·Ollama 기본값은 `config.py` 한 곳에 두고, 실행 시에는 `KTA_*` 환경 변수와 서버 CLI 인자로 덮어쓴다. 같은 기본값을 다른 모듈에 다시 적지 않는다.
 
 ---
 
-## 4. 단계별 실행 계획
+## Implementation Steps
 
 | Phase | 내용 | 완료 기준 (검증 가능) |
 |---|---|---|
@@ -474,7 +474,7 @@ korean-tutor-assistant/
 | ~~**P1**~~ | ~~환경 진단 (`check_env.py`)~~ | **완료.** CTranslate2 sm_120 GPU 추론 성공, Ollama 7B 상주 경로 확인, 루프백 장치 6개 확인. 기본 모델은 3B로 전환 예정. 통과 9 / 경고 0 / 실패 0 |
 | **P2** | **이중 스트림 캡처 + VAD** | 루프백·마이크 동시 캡처, 세그먼트에 `source` 태그. 영상 재생 중 내가 말하면 **두 발화가 각각 올바른 화자로 분리**되는지 확인. 헤드폰 착용 시 중복 전사 없음 검증. 무음 임계 실측 |
 | **P3** | STT + LID + **우선순위 큐** | 화자 라벨 + `[ko 0.98]` 언어 배지 + 소요 ms. **목표 ≤1.0s / 5초 발화 (실측 0.24s로 이미 여유 확인)**. 양쪽이 겹쳐 말해도 큐가 밀리지 않고 상대(A)가 먼저 처리되는지 확인 |
-| **P4** | 분류/정제 | 발화 → `{kind, lang, refined, topic}` JSON, 목표 **≤1.5s**. ko/ja/en × question/chat/noise 9조합 정확도 측정. 모델 비교는 TODO로 보류 |
+| **P4** | 분류/정제 | 발화 → `{kind, lang, refined, topic}` JSON, 목표 **≤1.5s**. ko/ja/en × question/chat/noise 9조합 정확도 측정. 분류 비교는 보류하며 제안 생성 비교는 Model Lab에서 실행 |
 | **P5** | 무상태 답변 생성 + 세션 저장 | ja/en 질문에도 **한국어 답변** 스트리밍. 목표 **첫 토큰 ≤0.8s**. jsonl 기록 확인 |
 | **P6** | **PySide6 GUI 통합** | 전사·답변 실시간 표시, 항상 위 고정, 텍스트 입력 동작. **긴 답변 생성 중에도 UI가 안 얼어야 함** |
 | **P7** | "자세히" + SessionRetriever | 버튼 클릭 → 세션 수집 → 심화 답변. **10회 측정해 p95 ≤10s 확인**, 초과 시 부분 답변이 유지되는지 검증. 전사 줄 클릭 시 질문 승격 동작 |
@@ -492,7 +492,7 @@ korean-tutor-assistant/
 
 ---
 
-## 5. 초기 버전 범위
+## Initial Scope
 
 **포함**: 이중 스트림 캡처(루프백=상대 + 마이크=나), 화자 라벨링, 우선순위 큐, VAD, STT + ko/ja/en 자동 감지, 2단 발화 분류(question/chat/noise), LLM 정제, 무상태 한국어 답변, **대화 이어가기 제안 3개 + 클릭/음성 매칭 갈래 추적**, PySide6 오버레이 GUI, 텍스트 직접 입력, "자세히"(세션 검색), 전사 줄 클릭 승격, 텍스트 세션 로그(jsonl), 사용자 시작 세션의 양방향 WAV 녹음, CUDA 감지/CPU fallback, 단계별 지연 로그.
 
@@ -502,7 +502,7 @@ korean-tutor-assistant/
 
 ---
 
-## 6. 리스크 & 대응
+## Risks and Responses
 
 | 리스크 | 영향 | 대응 |
 |---|---|---|
@@ -525,12 +525,12 @@ korean-tutor-assistant/
 
 ---
 
-## 7. 설치 준비물
+## Setup Requirements
 
-### 이미 갖춰진 것
+### Available Tools
 Python 3.12.10 · NVIDIA 드라이버 595.79 · Git · RTX 5060(8GB)
 
-### 직접 설치해야 하는 것
+### Required Tools
 
 | # | 대상 | 방법 | 비고 |
 |---|---|---|---|
@@ -541,7 +541,7 @@ Python 3.12.10 · NVIDIA 드라이버 595.79 · Git · RTX 5060(8GB)
 | 5 | **cuDNN 9 + cuBLAS** | `pip install nvidia-cudnn-cu12 nvidia-cublas-cu12` | **검증 완료.** CUDA 툴킷(nvcc) 설치는 불필요. 단 PATH 선두 등록 필요(§1 함정 참고) |
 | 6 | Python 패키지 | `pip install -r requirements.txt` | 아래 참고 |
 
-### requirements.txt 예상 구성
+### Expected Dependencies
 ```
 faster-whisper        # STT (CTranslate2 백엔드)
 onnxruntime           # Silero VAD
@@ -553,7 +553,7 @@ pydantic-settings, pyyaml   # 설정
 ```
 **PyTorch는 설치하지 않는다** — 의존성이 무겁고 이 구성에선 필요 없다.
 
-### 선택 설치 (테스트 편의용)
+### Optional Tools
 
 | 대상 | 용도 |
 |---|---|
@@ -562,11 +562,11 @@ pydantic-settings, pyyaml   # 설정
 
 ---
 
-## 8. 혼자 테스트하는 방법
+## Local Testing
 
 이 앱은 두 사람 대화를 전제한다. 혼자 개발하므로 **상대 역할을 만들어내는 수단**을 P0부터 준비한다.
 
-### 8.0 최우선: `--simulate` 모드를 P0에 넣는다
+### Simulation Priority
 오디오 하드웨어를 건너뛰고 **텍스트 픽스처를 파이프라인에 직접 주입**하는 모드. 이게 있으면 분류·제안·답변 로직을 마이크 없이, 결정적으로, 몇 초 만에 반복 검증할 수 있다. **혼자 개발할 때 가장 값어치가 큰 한 가지.**
 
 ```bash
@@ -580,7 +580,7 @@ python -m korean_tutor_assistant.app --simulate tests/fixtures/conversation_ko.j
 - 오디오 파일 주입(`--simulate-audio *.wav`)도 같이 지원하면 STT까지 포함해 재생할 수 있다.
 - 픽스처는 `tests/fixtures/`에 두고 **ko/ja/en × question/chat/noise 9조합**을 상시 유지 → P4 정확도 측정에 그대로 재사용.
 
-### 8.1 단계별 혼자 테스트 시나리오
+### Staged Test Scenarios
 
 | Phase | 상대 역할을 무엇으로 대신하나 | 확인 |
 |---|---|---|
@@ -593,7 +593,7 @@ python -m korean_tutor_assistant.app --simulate tests/fixtures/conversation_ko.j
 | **P7** | 픽스처로 세션 20턴 쌓고 "자세히" | **10회 측정해 p95 ≤10s**, 타임아웃 시 부분 답변 유지 |
 | **P8** | **스마트폰 2대 통화**(D안) | 제안 → 내가 소리 내어 읽기 → 매칭 → 상대(휴대폰) 응답 → 새 제안 |
 
-### 8.2 상대 역할을 만드는 4가지 방법
+### Conversation Partners
 
 | | 방법 | 장점 | 한계 |
 |---|---|---|---|
@@ -604,7 +604,7 @@ python -m korean_tutor_assistant.app --simulate tests/fixtures/conversation_ko.j
 
 **권장 조합**: 평소 개발은 **C**(빠른 반복), 오디오 경로 확인은 **B**, 최종 검증만 **D**.
 
-### 8.3 D안(휴대폰 통화)을 권하는 이유
+### Phone Call Testing
 혼자서도 **진짜 통화 상황**을 만들 수 있는 유일한 방법이다.
 
 ```
@@ -616,12 +616,12 @@ python -m korean_tutor_assistant.app --simulate tests/fixtures/conversation_ko.j
 
 > 주의: PC와 휴대폰이 같은 방에 있으면 하울링이 생긴다. **PC는 반드시 헤드폰**, 휴대폰은 스피커폰으로 두고 거리를 두거나, 휴대폰도 이어폰을 쓴다.
 
-### 8.4 회귀 테스트로 굳히기
+### Regression Coverage
 P4 이후 픽스처가 쌓이면 `pytest`로 묶어 **분류 정확도를 회귀 테스트**로 고정한다. 프롬프트를 손볼 때마다 9조합을 자동으로 돌려 성능이 떨어졌는지 즉시 알 수 있다. LLM 호출이 필요하므로 CI가 아니라 로컬 수동 실행 대상으로 둔다.
 
 ---
 
-## 9. 초기 확정 사항 (2026-10-02 기준 — 현재 구현과 다른 항목은 위 차이 표 우선)
+## Initial Decisions
 
 | 항목 | 결정 |
 |---|---|
@@ -650,8 +650,11 @@ P4 이후 픽스처가 쌓이면 `pytest`로 묶어 **분류 정확도를 회귀
 
 ---
 
-## 10. TODO
+## Backlog
 
 - [ ] `qwen2.5:3b-instruct-q4_K_M`의 한국어 문법 설명·분류·제안 품질 측정
 - [ ] 필요 시 3B와 `qwen2.5:7b-instruct-q4_K_M`의 품질·지연시간 비교
 - [ ] 모델 비교를 실행할 때 동일한 VRAM 동시 상주 조건으로 지연시간과 품질 측정
+
+## Model Lab Update
+모델별 비교를 위한 실행 경로는 [Model Lab](../guides/10-mac-model-lab.md)에 있으며 측정 결과는 [벤치마크](../benchmarks/10-mac-model-lab.md)에 기록한다. 과거 모델 비교 보류 설명보다 이 절을 우선한다.

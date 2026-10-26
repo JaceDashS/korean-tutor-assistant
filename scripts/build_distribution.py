@@ -48,9 +48,14 @@ def main() -> int:
                 bundle.write(wheel, wheel.name)
                 bundle.writestr("install.sh", shell)
                 bundle.writestr("install.ps1", b"\xef\xbb\xbf" + powershell.encode("utf-8"))
-                bundle.write(ROOT / "docs" / "lan-deployment.md", "docs/lan-deployment.md")
-                bundle.write(ROOT / "docs" / "models-and-platforms.md", "docs/models-and-platforms.md")
-                bundle.writestr("README.txt", f"Python 3.12 이상이 필요합니다.\nWindows: powershell -File install.ps1\nmacOS: sh install.sh\n역할: {role}\n설정 안내: docs/lan-deployment.md, docs/models-and-platforms.md\nAI 모델과 Ollama는 포함하지 않습니다. 설치 시 OS에 맞는 의존성을 다운로드합니다.\n")
+                for document in sorted((ROOT / "docs").rglob("*.md")):
+                    relative = document.relative_to(ROOT)
+                    if any(part.startswith(".") for part in relative.parts):
+                        continue
+                    if ignored(str(document.parent), [document.name]):
+                        continue
+                    bundle.write(document, relative.as_posix())
+                bundle.writestr("README.txt", f"Python 3.12 이상이 필요합니다.\nWindows: powershell -File install.ps1\nmacOS: sh install.sh\n역할: {role}\n설정 안내: docs/guides/20-lan-deployment.md, docs/guides/30-models-and-platforms.md\nAI 모델과 Ollama는 포함하지 않습니다. 설치 시 OS에 맞는 의존성을 다운로드합니다.\n")
             print(archive)
     return 0
 

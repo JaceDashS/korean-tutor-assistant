@@ -1,6 +1,6 @@
-# macOS/Windows 실행과 16GB 모델 선택
+# Models and Platforms
 
-## 지원 범위
+## Supported Platforms
 
 앱과 AI 서버는 서로 다른 OS에서도 LAN으로 연결할 수 있다.
 Windows x64와 macOS의 Apple Silicon/Intel에서 Python 3.12 이상의 가상 환경을 사용한다.
@@ -9,7 +9,7 @@ Windows AI는 NVIDIA CUDA 또는 CPU, Mac AI의 Whisper는 CPU int8 경로를 �
 Mac LLM의 실행은 Ollama에 맡긴다. Mac Whisper의 Metal/MLX 가속은 이번 구현에 포함하지 않는다.
 CTranslate2의 지원 OS와 GPU 경로는 [공식 설치 안내](https://opennmt.net/CTranslate2/installation.html)를 따른다.
 
-## 16GB 기본 설정
+## Default Memory Budget
 
 현재 대상 AI 컴퓨터는 Mac 통합 메모리 16GB다. OS·LLM·Whisper가 같은 메모리를 공유한다.
 일반 설정의 16GB도 시스템 또는 Mac 통합 메모리 용량으로 해석한다. GPU VRAM 16GB를 뜻한다면
@@ -27,14 +27,17 @@ OS·기타 작업에 4GB를 예약하고 모델별 보수적 추정량을 합산
 | gemma3:4b | 5.5GB | 모델 비교 |
 | qwen2.5:7b-instruct-q4_K_M | 7GB | 품질 비교 |
 | qwen3:8b | 8GB | 작은 STT와 조합 |
+| qwen3.5:4b | 5.5GB | 속도 비교 후보 |
+| qwen3.5:9b | 9GB | 16GB 비교 후보 |
+| qwen3.6:35b | 25GB | 32GB 비교 후보 |
 
 STT 가이드는 tiny 0.5GB, base 0.7GB, small 1.5GB, medium 3GB,
 large-v3-turbo 4GB다. 예를 들어 Qwen 3B + small은 OS 포함 9.5GB 가이드다.
 8B + large-v3-turbo는 기본 맥락에서 합계 16GB이므로 안전 여유 기준을 초과해 차단한다.
 8B를 선택하려면 small 또는 더 작은 STT와 조합한다. 다른 앱을 함께 쓰면 더 작은 LLM도 고려한다.
-이 값으로 모델의 한국어 품질이나 응답 속도를 보장하지 않으며 모델별 품질 비교는 아직 TODO다.
+이 값으로 한국어 품질이나 응답 속도를 보장하지 않는다. [모델 비교 안내](10-mac-model-lab.md)와 [실측 결과](../benchmarks/10-mac-model-lab.md)를 참고한다.
 
-## 모델 설치와 변경
+## Model Installation and Switching
 
 AI PC에서 원하는 모델을 먼저 설치한다. 자동 다운로드 버튼은 제공하지 않는다.
 
@@ -52,7 +55,7 @@ ollama pull gemma3:4b
 설치된 다른 Ollama 모델도 목록에 추가되며 설치 용량 기반 추정치를 사용한다.
 모델 전환은 대화의 대기 제안을 초기화하며, 마이크 테스트 중에는 허용하지 않는다.
 LLM 변경 시 이전 모델에 keep_alive=0을 보내고 STT 변경 시 이전 인스턴스를 해제한다.
-Qwen 3 계열은 think=false로 불필요한 생각 출력과 지연을 줄인다.
+Qwen 3 및 3.5, 3.6 계열은 think=false로 불필요한 생각 출력과 지연을 줄인다.
 관련 API는 [모델 목록](https://docs.ollama.com/api/tags)과
 [응답 생성](https://docs.ollama.com/api/generate)에 따른다.
 
@@ -69,7 +72,7 @@ Ollama를 다른 프로그램에서도 쓰는 경우 다른 상주 모델은 별
 여러 모델이 상주하지 않게 하려면 Ollama 실행 환경에 OLLAMA_MAX_LOADED_MODELS=1을 설정하고 재시작한다.
 [Ollama 메모리·동시 실행 설정](https://docs.ollama.com/faq)을 참고한다.
 
-## macOS 설치·실행
+## macOS Setup
 
 프로젝트 루트에서 실행한다. Python 3.12 이상이 설치되어 있어야 한다.
 
@@ -102,7 +105,7 @@ export KTA_MIC_DEVICE='실제 마이크 장치 이름'
 --mic-device 및 --loopback-device로도 지정할 수 있다. 두 입력이 같으면 녹음을 거부한다.
 권한과 채널 관련 동작은 [SoundCard 공식 안내](https://github.com/bastibe/SoundCard)를 참고한다.
 
-## Windows 설치
+## Windows Setup
 
 기존 LAN 배포 절차를 따른다. AI CPU 실행은 requirements-ai.txt를 사용한다.
 NVIDIA GPU 실행은 requirements-ai-windows-gpu.txt로 CUDA 런타임도 설치한다.
@@ -111,7 +114,7 @@ KTA_STT_COMPUTE_TYPE 기본값 auto는 GPU float16, CPU int8을 선택한다.
 드라이버/DLL 오류를 CPU 성공으로 숨기지 않으며 GPU 준비 실패는 오류로 표시한다.
 CPU를 명시하려면 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8로 설정한다.
 
-## 배포 ZIP 빌드
+## Distribution Build
 
 ~~~text
 python scripts/build_distribution.py
@@ -125,7 +128,7 @@ Windows AI GPU용은 powershell -File install.ps1 -Cuda를 사용한다.
 설치 후 .venv/Scripts/kta.exe 또는 .venv/bin/kta, AI는 kta-ai로 실행한다.
 이 배포는 Python 기반 설치 묶음이며 독립 EXE/.app·서명·공증은 포함하지 않는다.
 
-## 검증 한계
+## Validation Limits
 
 현재 작업 환경은 Windows다. Mac 플랫폼 분기와 오디오 선택은 모의 검사로 확인하며,
 Mac 실기기의 권한·가상 입력·GUI·모델 속도는 해당 기기에서 확인해야 한다.

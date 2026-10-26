@@ -56,7 +56,7 @@ class OllamaEngine:
                 "temperature": 0.2,
             },
         }
-        if self.model.split(":", 1)[0] in {"qwen3", "qwen3.5", "deepseek-r1"}:
+        if self.model.split(":", 1)[0] in {"qwen3", "qwen3.5", "qwen3.6", "deepseek-r1"}:
             payload["think"] = False
         if output_format is not None:
             payload["format"] = output_format
