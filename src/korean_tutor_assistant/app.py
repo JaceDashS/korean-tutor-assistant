@@ -87,6 +87,9 @@ def _wire(controller, overlay, control) -> None:
     controller.models_busy.connect(control.set_models_busy)
     control.models_refresh_requested.connect(controller.refresh_models)
     control.models_apply_requested.connect(controller.apply_models)
+    control.set_servers([profile.name for profile in controller.servers], controller.server_name)
+    control.server_selected.connect(controller.select_server)
+    controller.server_changed.connect(control.set_server)
     controller.mic_test_state.connect(control.set_mic_test_state)
     controller.mic_test_status.connect(control.set_mic_test_status)
     controller.mic_test_error.connect(control.set_mic_test_error)
@@ -103,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-control", action="store_true",
                         help="컨트롤 창 없이 오버레이만 띄운다")
     parser.add_argument("--ai-url", help="AI 컴퓨터 주소, 예: http://192.168.0.10:8765")
+    parser.add_argument("--ai-servers", help="앱에서 고를 AI 서버 목록 JSON (Model Lab 설정과 같은 형식)")
     parser.add_argument("--mic-device", help="내 마이크의 장치 ID 또는 정확한 이름")
     parser.add_argument("--loopback-device", help="상대 오디오 입력의 장치 ID 또는 이름 (Mac 가상 입력)")
     parser.add_argument("--list-audio-devices", action="store_true")
@@ -118,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.ai_url:
         os.environ["KTA_AI_URL"] = args.ai_url
+    if args.ai_servers:
+        os.environ["KTA_AI_SERVERS"] = args.ai_servers
 
     from .logging_setup import configure_logging
 

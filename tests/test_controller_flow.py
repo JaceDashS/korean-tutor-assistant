@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import unittest
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication
@@ -169,6 +173,58 @@ class ControllerFlowTests(unittest.TestCase):
 
         self.assertTrue(errors)
         self.assertFalse(controller.listener.is_running)
+
+
+    def _server_controller(self) -> Controller:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "servers.json"
+        path.write_text(json.dumps({"default": "LLM-Main", "servers": {
+            "LLM-Main": {"url": "http://192.168.0.221:8765", "token": "main"},
+            "LLM-Node": {"url": "http://192.168.0.150:8765", "token": "node"},
+        }}), encoding="utf-8")
+        with patch.dict(os.environ, {"KTA_AI_SERVERS": str(path)}):
+            return self._controller()
+
+    def test_servers_file_sets_initial_server(self) -> None:
+        controller = self._server_controller()
+
+        self.assertEqual(controller.server_name, "LLM-Main")
+        self.assertEqual(controller.ai_client.url, "http://192.168.0.221:8765")
+
+    def test_select_server_retargets_and_reloads_catalog(self) -> None:
+        controller = self._server_controller()
+        controller.llm.warm_up = lambda: None
+        controller.stt.load = lambda: controller.stt
+        catalog = {"llm": [], "stt": [], "settings": {"llm_model": "qwen3.5:9b"}}
+        controller.ai_client.models = lambda: catalog
+        changed: list[str] = []
+        catalogs: list[dict] = []
+        controller.server_changed.connect(changed.append)
+        controller.model_catalog_ready.connect(catalogs.append)
+
+        controller.select_server("LLM-Node")
+        self._drain(lambda: catalogs)
+
+        self.assertEqual(changed, ["LLM-Node"])
+        self.assertEqual(controller.ai_client.url, "http://192.168.0.150:8765")
+        self.assertEqual(controller.ai_client.token, "node")
+        self.assertEqual(catalogs, [catalog])
+        self.assertFalse(controller._models_busy)
+
+    def test_select_server_is_refused_while_models_switch(self) -> None:
+        controller = self._server_controller()
+        controller._models_busy = True
+        changed: list[str] = []
+        errors: list[str] = []
+        controller.server_changed.connect(changed.append)
+        controller.models_error.connect(errors.append)
+
+        controller.select_server("LLM-Node")
+
+        self.assertTrue(errors)
+        self.assertEqual(changed, ["LLM-Main"])
+        self.assertEqual(controller.ai_client.url, "http://192.168.0.221:8765")
 
 
 if __name__ == "__main__":

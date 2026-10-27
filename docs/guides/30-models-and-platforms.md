@@ -51,6 +51,7 @@ ollama pull gemma3:4b
 모델 출처: [Qwen 3 4B](https://ollama.com/library/qwen3:4b),
 [Qwen 3 8B](https://ollama.com/library/qwen3:8b), [Gemma 3 4B](https://ollama.com/library/gemma3:4b).
 앱 컨트롤 창의 AI 서버 모델에서 목록 새로고침 → LLM/STT 선택 → 모델 적용을 누른다.
+서버 목록 파일을 지정했다면 같은 상자의 서버 줄에서 Mac을 먼저 고른다. 서버를 바꾸면 그 서버의 모델 목록이 다시 표시된다.
 미설치 모델과 메모리 가이드 초과 조합은 적용 버튼이 비활성화된다.
 설치된 다른 Ollama 모델도 목록에 추가되며 설치 용량 기반 추정치를 사용한다.
 모델 전환은 대화의 대기 제안을 초기화하며, 마이크 테스트 중에는 허용하지 않는다.

@@ -69,6 +69,7 @@ class ControlWindow(QWidget):
     developer_mode_toggled = Signal(bool)
     models_refresh_requested = Signal()
     models_apply_requested = Signal(str, str)
+    server_selected = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -97,6 +98,17 @@ class ControlWindow(QWidget):
     def _build_models(self) -> QWidget:
         box = QGroupBox("AI 서버 모델")
         lay = QVBoxLayout(box)
+        # 서버 목록 설정이 없으면 서버 줄을 숨기고 시작할 때 정한 서버만 쓴다.
+        self.server_row = QWidget()
+        server_lay = QHBoxLayout(self.server_row)
+        server_lay.setContentsMargins(0, 0, 0, 0)
+        self.cmb_server = QComboBox()
+        server_lay.addWidget(QLabel("서버"))
+        server_lay.addWidget(self.cmb_server, 1)
+        self.server_row.setVisible(False)
+        self.cmb_server.currentIndexChanged.connect(
+            lambda _index: self.server_selected.emit(self.cmb_server.currentText()))
+        lay.addWidget(self.server_row)
         row = QHBoxLayout()
         self.cmb_llm_model = QComboBox()
         self.cmb_stt_model = QComboBox()
@@ -141,6 +153,20 @@ class ControlWindow(QWidget):
         self.cmb_stt_model.blockSignals(False)
         self._update_model_choice()
 
+    def set_servers(self, names: list[str], current: str) -> None:
+        self.cmb_server.blockSignals(True)
+        self.cmb_server.clear()
+        self.cmb_server.addItems(names)
+        self.cmb_server.setCurrentText(current)
+        self.cmb_server.blockSignals(False)
+        self.server_row.setVisible(bool(names))
+
+    def set_server(self, name: str) -> None:
+        """컨트롤러가 확정한 서버를 표시한다. 전환이 거부되면 이전 서버로 되돌린다."""
+        self.cmb_server.blockSignals(True)
+        self.cmb_server.setCurrentText(name)
+        self.cmb_server.blockSignals(False)
+
     def set_model_settings(self, settings: dict) -> None:
         self._model_settings = settings
         for combo, key in ((self.cmb_llm_model, "llm_model"), (self.cmb_stt_model, "stt_model")):
@@ -169,6 +195,7 @@ class ControlWindow(QWidget):
 
     def set_models_busy(self, busy: bool) -> None:
         self._models_busy = busy
+        self.cmb_server.setEnabled(not busy)
         self.cmb_llm_model.setEnabled(not busy)
         self.cmb_stt_model.setEnabled(not busy)
         self.btn_models_refresh.setEnabled(not busy)

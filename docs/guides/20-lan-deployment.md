@@ -50,6 +50,7 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 ~~~
 
 192.168.0.10은 실제 AI PC 주소로 바꾼다. kta --ai-url로 주소를 지정할 수도 있다.
+AI 서버가 여럿이면 KTA_AI_SERVERS(또는 kta --ai-servers)로 서버 목록 JSON을 지정해 컨트롤 창에서 고를 수 있다. 형식은 [AI Server Selection](../specs/30-ai-server-selection.md)을 따르며, 지정하면 KTA_AI_URL과 KTA_AI_TOKEN보다 우선한다.
 토큰을 버전 관리 파일에 넣지 않는다. 환경 변수는 해당 PowerShell 세션에만 유지된다.
 같은 PC에서 개발할 때에도 AI 서버와 앱을 별도 프로세스로 실행한다.
 
@@ -58,6 +59,7 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 | 변수 | 실행 위치 | 기본값 |
 | --- | --- | --- |
 | KTA_AI_URL | 앱 | http://127.0.0.1:8765 |
+| KTA_AI_SERVERS | 앱 | 없음 (서버 목록 JSON, 지정 시 KTA_AI_URL·KTA_AI_TOKEN보다 우선) |
 | KTA_AI_TOKEN | 양쪽 | 필수, 서버는 16자 이상 |
 | KTA_AI_TIMEOUT | 앱 | 120초 |
 | KTA_OLLAMA_URL | AI | http://127.0.0.1:11434 |

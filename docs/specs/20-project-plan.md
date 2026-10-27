@@ -14,7 +14,7 @@
 - 설치와 실행: [LAN 배포 문서](../guides/20-lan-deployment.md).
 - 아래 단계별 계획의 로컬 모델 실행은 AI PC에 해당한다.
 - 현재 AI 대상: Mac 통합 메모리 16GB. 기본 Qwen 3B + Whisper small, 맥락 2048.
-- macOS/Windows 실행 경로와 앱 화면의 모델 선택을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
+- macOS/Windows 실행 경로와 앱 화면의 모델 선택, 여러 AI 서버 간 전환([AI Server Selection](30-ai-server-selection.md))을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
 - 공용 wheel과 앱용/AI용 설치 ZIP은 scripts/build_distribution.py로 생성한다.
 - TODO: 실제 두 PC에서 연결·지연시간·VRAM 검증, 통화 루프백 자동 전사 연결, 증분 음성 스트리밍.
 

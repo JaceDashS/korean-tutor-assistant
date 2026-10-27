@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import logging
+import os
 from typing import Any
 import threading
 import weakref
@@ -14,7 +15,13 @@ from . import mock_engine
 from .audio.live import LiveListener
 from .audio.mic_test import MicTestTask
 from .audio.recorder import SessionRecorder
-from .inference.client import InferenceClient, RemoteLlmEngine, RemoteSttEngine
+from .inference.client import (
+    InferenceClient,
+    RemoteLlmEngine,
+    RemoteSttEngine,
+    ServerProfile,
+    load_server_profiles,
+)
 from .models import MatchCandidate, SelectionReport, State, Suggestion, Utterance
 from .state import (
     MATCH_THRESHOLD,
@@ -85,6 +92,7 @@ class Controller(QObject):
     model_settings_ready = Signal(object)
     models_error = Signal(str)
     models_busy = Signal(bool)
+    server_changed = Signal(str)
     mic_test_state = Signal(bool)
     mic_test_status = Signal(str)
     mic_test_error = Signal(str)
@@ -97,7 +105,16 @@ class Controller(QObject):
         self.last_question: Utterance | None = None
         self.last_counterpart: Utterance | None = None
         self.developer_mode = False
-        client = InferenceClient()
+        # KTA_AI_SERVERS가 있으면 그 파일의 시작 서버가 KTA_AI_URL보다 우선한다.
+        self.servers: list[ServerProfile] = []
+        self.server_name = ""
+        servers_path = os.environ.get("KTA_AI_SERVERS")
+        if servers_path:
+            self.servers, self.server_name = load_server_profiles(servers_path)
+            start = next(p for p in self.servers if p.name == self.server_name)
+            client = InferenceClient(start.url, start.token)
+        else:
+            client = InferenceClient()
         self.ai_client = client
         self._models_busy = False
         self.llm = RemoteLlmEngine(client)
@@ -230,6 +247,54 @@ class Controller(QObject):
         task.signals.result.connect(ready)
         task.signals.error.connect(error)
         self.llm_status.emit("모델 전환 중")
+        self._llm_pool.start(task)
+
+    def select_server(self, name: str) -> None:
+        """설정 파일의 다른 AI 서버로 바꾸고, 그 서버의 모델을 준비한 뒤 목록을 다시 받는다."""
+        profile = next((p for p in self.servers if p.name == name), None)
+        if profile is None or profile.name == self.server_name:
+            return
+        if self._models_busy or self._mic_test_task is not None or self.listener.is_running:
+            self.models_error.emit("실시간 듣기·마이크 테스트·모델 전환이 끝난 뒤 서버를 바꾸세요.")
+            self.server_changed.emit(self.server_name)
+            return
+        self._models_busy = True
+        self.models_busy.emit(True)
+        self.reset()
+        self.ai_client.retarget(profile.url, profile.token)
+        self.server_name = profile.name
+        self.server_changed.emit(profile.name)
+
+        def operation() -> Any:
+            self.llm.warm_up()
+            self.stt.load()
+            return self.ai_client.models()
+
+        task = _Task(operation)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def finish() -> None:
+            self._release_task(task_ref)
+            self._models_busy = False
+            self.models_busy.emit(False)
+
+        def ready(catalog: Any) -> None:
+            finish()
+            if isinstance(catalog, dict) and "settings" in catalog:
+                self._remember_llm(catalog["settings"])
+            self.model_catalog_ready.emit(catalog)
+            self.llm_status.emit(f"{profile.name} · 서버 {self._llm_name} 준비 완료")
+            self.stt_status.emit(f"{profile.name} · 서버 STT 준비 완료")
+
+        def error(message: str) -> None:
+            finish()
+            self.llm_error.emit(f"{profile.name}: {message}")
+
+        task.signals.result.connect(ready)
+        task.signals.error.connect(error)
+        self.llm_status.emit(f"{profile.name}로 서버 전환 중")
         self._llm_pool.start(task)
 
     def _remember_llm(self, settings: Any) -> None:

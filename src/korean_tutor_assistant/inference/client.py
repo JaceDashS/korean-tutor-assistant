@@ -2,6 +2,8 @@
 from __future__ import annotations
 import json
 import os
+from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -14,18 +16,49 @@ class InferenceError(RuntimeError):
     """연결 실패 또는 추론 서버 오류."""
 
 
+@dataclass(frozen=True)
+class ServerProfile:
+    """앱에서 고를 수 있는 AI 서버 하나."""
+    name: str
+    url: str
+    token: str
+
+
+def load_server_profiles(path: str | os.PathLike[str]) -> tuple[list[ServerProfile], str]:
+    """Model Lab과 같은 servers 설정 파일에서 서버 목록과 시작 서버 이름을 읽는다."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    servers = data.get("servers") if isinstance(data, dict) else None
+    if not isinstance(servers, dict) or not servers:
+        raise ValueError("KTA_AI_SERVERS file needs a non-empty servers object")
+    profiles = []
+    for name, entry in servers.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("url"), str) or not isinstance(entry.get("token"), str):
+            raise ValueError(f"server {name!r} needs url and token strings")
+        profiles.append(ServerProfile(name, entry["url"], entry["token"]))
+    default = data.get("default", profiles[0].name)
+    if default not in servers:
+        raise ValueError(f"default server {default!r} is not in servers")
+    return profiles, default
+
+
 class InferenceClient:
     def __init__(self, url: str | None = None, token: str | None = None,
                  timeout: float | None = None) -> None:
-        self.url = (url or os.environ.get("KTA_AI_URL", "http://127.0.0.1:8765")).rstrip("/")
-        parsed = urlsplit(self.url)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
-            raise ValueError("KTA_AI_URL must be an HTTP(S) origin")
-        self.token = token if token is not None else os.environ.get("KTA_AI_TOKEN", "")
+        self.retarget(url or os.environ.get("KTA_AI_URL", "http://127.0.0.1:8765"),
+                      token if token is not None else os.environ.get("KTA_AI_TOKEN", ""))
         self.timeout = timeout if timeout is not None else float(os.environ.get("KTA_AI_TIMEOUT", "120"))
         if self.timeout <= 0:
             raise ValueError("KTA_AI_TIMEOUT must be positive")
         self._opener = build_opener(ProxyHandler({}))
+
+    def retarget(self, url: str, token: str) -> None:
+        """이후 요청을 다른 AI 서버로 보낸다. 같은 클라이언트를 쓰는 엔진도 함께 바뀐다."""
+        url = url.rstrip("/")
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
+            raise ValueError("KTA_AI_URL must be an HTTP(S) origin")
+        self.url = url
+        self.token = token
 
     def request(self, path: str, payload: dict | None = None) -> dict:
         if not self.token:
