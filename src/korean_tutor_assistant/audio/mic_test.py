@@ -52,35 +52,37 @@ class MicTestTask(QRunnable):
         try:
             from .devices import microphone as select_microphone
 
-            microphone = select_microphone()
+            from .devices import audio_thread
+            with audio_thread():
+                microphone = select_microphone()
 
-            chunks: list[np.ndarray] = []
-            started_at = time.monotonic()
-            last_partial_at = started_at
-            total_frames = 0
-            with microphone.recorder(
-                samplerate=SAMPLE_RATE,
-                channels=max(1, int(getattr(microphone, "channels", 1))),
-                blocksize=BLOCK_SIZE,
-            ) as recorder:
-                while (
-                    not self.stop_event.is_set()
-                    and time.monotonic() - started_at < MAX_TEST_DURATION_SEC
-                ):
-                    samples = self._mono(recorder.record(numframes=BLOCK_SIZE))
-                    if samples.size == 0:
-                        continue
-                    chunks.append(samples)
-                    total_frames += int(samples.size)
-                    now = time.monotonic()
-                    if (
-                        total_frames >= MIN_PARTIAL_FRAMES
-                        and now - last_partial_at >= PARTIAL_INTERVAL_SEC
+                chunks: list[np.ndarray] = []
+                started_at = time.monotonic()
+                last_partial_at = started_at
+                total_frames = 0
+                with microphone.recorder(
+                    samplerate=SAMPLE_RATE,
+                    channels=max(1, int(getattr(microphone, "channels", 1))),
+                    blocksize=BLOCK_SIZE,
+                ) as recorder:
+                    while (
+                        not self.stop_event.is_set()
+                        and time.monotonic() - started_at < MAX_TEST_DURATION_SEC
                     ):
-                        text = self._transcribe(chunks)
-                        if text:
-                            self.signals.partial.emit(text)
-                        last_partial_at = now
+                        samples = self._mono(recorder.record(numframes=BLOCK_SIZE))
+                        if samples.size == 0:
+                            continue
+                        chunks.append(samples)
+                        total_frames += int(samples.size)
+                        now = time.monotonic()
+                        if (
+                            total_frames >= MIN_PARTIAL_FRAMES
+                            and now - last_partial_at >= PARTIAL_INTERVAL_SEC
+                        ):
+                            text = self._transcribe(chunks)
+                            if text:
+                                self.signals.partial.emit(text)
+                            last_partial_at = now
 
             self.signals.finished.emit(self._transcribe(chunks))
         except Exception as exc:

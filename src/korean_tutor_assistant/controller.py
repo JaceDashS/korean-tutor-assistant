@@ -44,11 +44,12 @@ logger = logging.getLogger(__name__)
 
 # LLM 요청 채널. 질문 답변은 끼어든 제안·시뮬레이션 응답을 무효화하지만,
 # 제안 요청은 앞선 답변을 무효화하지 않는다.
-LLM_CHANNELS = ("answer", "suggestions", "reply")
+LLM_CHANNELS = ("answer", "suggestions", "reply", "judge")
 _LLM_SUPERSEDES = {
     "answer": ("answer", "suggestions", "reply"),
     "suggestions": ("suggestions",),
     "reply": ("reply",),
+    "judge": ("judge", "answer", "suggestions", "reply"),
 }
 
 
@@ -98,8 +99,9 @@ class Controller(QObject):
     mic_test_error = Signal(str)
     listening_changed = Signal(bool)
     listening_error = Signal(str)
+    pipeline_status = Signal(object)
 
-    def __init__(self) -> None:
+    def __init__(self, *, autostart: bool = True) -> None:
         super().__init__()
         self.conv = ConversationState()
         self.last_question: Utterance | None = None
@@ -117,6 +119,10 @@ class Controller(QObject):
             client = InferenceClient()
         self.ai_client = client
         self._models_busy = False
+        self.judge = None
+        self.pipeline_settings = None
+        self.pipeline_ready = False
+        self.signal_monitor = None
         self.llm = RemoteLlmEngine(client)
         self._llm_pool = QThreadPool(self)
         self._llm_pool.setMaxThreadCount(1)
@@ -143,8 +149,84 @@ class Controller(QObject):
         self.listener.running_changed.connect(self.listening_changed)
         self._llm_name = "LLM"
         self.llm_status.emit("서버 LLM 대기")
-        self._prepare_llm()
-        self._prepare_stt()
+        if autostart:
+            self._prepare_llm()
+            self._prepare_stt()
+
+    def configure_pipeline(self, settings) -> None:
+        """Assign independent engines without loading a model or contacting a server."""
+        if self._models_busy or self.listener.is_running or self.recorder.is_recording or self._mic_test_task:
+            raise ValueError("듣기·녹음·테스트·모델 준비를 중지한 뒤 설정하세요.")
+        settings.validate()
+        if self.listener.is_stopping:
+            raise ValueError("이전 듣기를 정리하는 중입니다. 잠시 후 설정하세요.")
+        if self._tasks:
+            raise ValueError("현재 모델 요청이 끝난 뒤 설정하세요.")
+        if self.signal_monitor is not None and self.signal_monitor.is_running:
+            raise ValueError("입력 테스트를 중지한 뒤 설정하세요.")
+        from .inference.judge import JudgeClient
+        from .stt.faster_whisper_engine import FasterWhisperEngine
+        llm_client = InferenceClient(settings.llm.url, settings.llm.token, timeout=30)
+        stt = (FasterWhisperEngine(settings.stt.model) if settings.stt.url == "local"
+               else RemoteSttEngine(InferenceClient(settings.stt.url, settings.stt.token, timeout=30)))
+        judge = JudgeClient(settings.judge.url, settings.judge.token, settings.judge.model) if settings.judge_enabled else None
+        self.reset()
+        old_stt = self.stt
+        self.ai_client = llm_client
+        self.llm = RemoteLlmEngine(llm_client)
+        self.stt = stt
+        self.listener.stt = stt
+        self.judge = judge
+        self.pipeline_settings = settings
+        self.pipeline_ready = False
+        self._llm_name = settings.llm.model
+        for name, value in (("KTA_MIC_DEVICE", settings.mic_device), ("KTA_LOOPBACK_DEVICE", settings.loopback_device)):
+            os.environ[name] = value
+        if hasattr(old_stt, "unload"):
+            old_stt.unload()
+
+    def prepare_pipeline(self) -> None:
+        """Prepare only the selected engines on a worker and report each role independently."""
+        settings = self.pipeline_settings
+        if not settings or self._models_busy or self.listener.is_running or self._mic_test_task:
+            return
+        self._models_busy = True
+        self.models_busy.emit(True)
+
+        def operation():
+            statuses = {}
+            for role in ("llm", "judge", "stt"):
+                try:
+                    if role == "llm":
+                        self.ai_client.request("/v1/config", {"llm_model": settings.llm.model})
+                        self.llm.warm_up()
+                    elif role == "judge":
+                        if self.judge:
+                            self.judge.prepare()
+                    else:
+                        if settings.stt.url != "local":
+                            self.stt.client.request("/v1/config", {"stt_model": settings.stt.model})
+                        self.stt.load()
+                    statuses[role] = "준비 완료"
+                except Exception as exc:
+                    statuses[role] = f"오류 · {exc}"
+            return statuses
+
+        task = _Task(operation)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        ref = weakref.ref(task)
+
+        def finish(statuses):
+            self._release_task(ref)
+            self._models_busy = False
+            self.pipeline_ready = all(value == "준비 완료" for value in statuses.values())
+            self.models_busy.emit(False)
+            self.pipeline_status.emit(statuses)
+
+        task.signals.result.connect(finish)
+        task.signals.error.connect(lambda message: finish({"llm": message, "judge": message, "stt": message}))
+        self._llm_pool.start(task)
 
     def _prepare_llm(self) -> None:
         """서버 LLM을 워커에서 한 번 호출해 첫 실제 요청을 빠르게 한다."""
@@ -390,6 +472,9 @@ class Controller(QObject):
 
     def start_microphone_test(self, source: str = "me") -> None:
         """개발자 모드에서 마이크 발화를 현재 파이프라인으로 보낸다."""
+        if self.signal_monitor is not None and self.signal_monitor.is_running:
+            self.mic_test_error.emit("입력 테스트를 먼저 중지하세요.")
+            return
         if not self.developer_mode:
             self.mic_test_error.emit("개발자 시뮬레이션을 먼저 켜 주세요.")
             return
@@ -498,6 +583,10 @@ class Controller(QObject):
             self.submit(source, text, preview_suggestions=preview)
             return
 
+        if self.judge is not None:
+            self._clear_partial_preview()
+            return
+
         self._partial_revision += 1
         if source != "them":
             self._clear_partial_preview()
@@ -538,6 +627,12 @@ class Controller(QObject):
             self._handle_me(utt)
             return
 
+        if self.judge is not None:
+            self._run_llm(lambda: self.judge.classify(utt.text),
+                          lambda: (utt.kind == "question", utt.kind == "chat"),
+                          lambda flags: self._route_judged(utt, flags), channel="judge")
+            return
+
         if utt.kind == "noise":
             return
         if utt.kind == "question":
@@ -571,6 +666,23 @@ class Controller(QObject):
             lambda suggestions: self._offer_suggestions(utt, suggestions),
             channel="suggestions",
         )
+
+    def _route_judged(self, utt: Utterance, flags: tuple[bool, bool]) -> None:
+        if flags[0]:
+            utt.kind = "question"
+        elif flags[1]:
+            utt.kind = "chat"
+        context = self._context_snapshot()
+        if flags[0]:
+            self.last_question = utt
+            self._run_llm(lambda: self.llm.answer(utt, conversation_context=context),
+                          lambda: mock_engine.make_answer(utt),
+                          lambda answer: self.answer_ready.emit(utt, answer), channel="answer")
+        if flags[1]:
+            self._run_llm(lambda: self.llm.suggestions(utt, conversation_context=context,
+                                                       avoid=avoid_intents(self.conv.thread)),
+                          lambda: mock_engine.make_suggestions(utt.lang, text=utt.text),
+                          lambda suggestions: self._offer_suggestions(utt, suggestions), channel="suggestions")
 
     def _offer_suggestions(self, utt: Utterance, suggestions: list[Suggestion]) -> None:
         # 어느 경로로 만들어졌든 화면에 나가기 직전에 한 번 더 감점 순서를
@@ -772,6 +884,12 @@ class Controller(QObject):
 
     # ── 실시간 듣기 ──────────────────────────────────────────
     def start_listening(self) -> None:
+        if self.signal_monitor is not None and self.signal_monitor.is_running:
+            self.listening_error.emit("입력 테스트를 먼저 중지하세요.")
+            return
+        if self.pipeline_settings is not None and not self.pipeline_ready:
+            self.listening_error.emit("설정에서 모델 연결 및 준비를 먼저 완료하세요.")
+            return
         if self._models_busy or self._mic_test_task is not None:
             self.listening_error.emit("모델 전환이나 마이크 테스트가 끝난 뒤 시작하세요.")
             return
@@ -793,6 +911,9 @@ class Controller(QObject):
 
     # ── 세션 녹음 ────────────────────────────────────────────
     def start_recording(self) -> None:
+        if self.signal_monitor is not None and self.signal_monitor.is_running:
+            self.recording_error.emit("입력 테스트를 먼저 중지하세요.")
+            return
         self.recorder.start()
 
     def stop_recording(self) -> None:
@@ -801,6 +922,8 @@ class Controller(QObject):
     def shutdown(self) -> None:
         """앱 종료 전에 녹음 파일을 닫는다."""
         self._invalidate_llm()
+        if self.signal_monitor is not None:
+            self.signal_monitor.stop()
         self.stop_microphone_test()
         self.listener.stop(wait=True)
         self.recorder.stop(wait=True)

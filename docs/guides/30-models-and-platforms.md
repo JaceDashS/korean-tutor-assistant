@@ -1,5 +1,7 @@
 # Models and Platforms
 
+현재 앱의 화면과 기본 프리셋은 [Standalone Desktop](50-standalone-desktop.md)을 따른다. 아래 16GB 기본값과 메모리 가이드는 추론 서버 단독 실행 기준이다.
+
 ## Supported Platforms
 
 앱과 AI 서버는 서로 다른 OS에서도 LAN으로 연결할 수 있다.
@@ -50,17 +52,15 @@ ollama pull gemma3:4b
 
 모델 출처: [Qwen 3 4B](https://ollama.com/library/qwen3:4b),
 [Qwen 3 8B](https://ollama.com/library/qwen3:8b), [Gemma 3 4B](https://ollama.com/library/gemma3:4b).
-앱 컨트롤 창의 AI 서버 모델에서 목록 새로고침 → LLM/STT 선택 → 모델 적용을 누른다.
-서버 목록 파일을 지정했다면 같은 상자의 서버 줄에서 Mac을 먼저 고른다. 서버를 바꾸면 그 서버의 모델 목록이 다시 표시된다.
-미설치 모델과 메모리 가이드 초과 조합은 적용 버튼이 비활성화된다.
-설치된 다른 Ollama 모델도 목록에 추가되며 설치 용량 기반 추정치를 사용한다.
+시작 준비의 모델별 컴퓨터와 연결 설정에서 각 역할의 컴퓨터, 모델, 주소와 토큰을 입력하고 설정 저장 및 모델 준비를 누른다. 미설치 모델과 메모리 가이드 초과는 서버 준비 오류로 표시한다.
+설치된 다른 Ollama 모델 이름도 직접 입력할 수 있으며 서버는 설치 용량 기반 추정치를 사용한다.
 모델 전환은 대화의 대기 제안을 초기화하며, 마이크 테스트 중에는 허용하지 않는다.
 LLM 변경 시 이전 모델에 keep_alive=0을 보내고 STT 변경 시 이전 인스턴스를 해제한다.
 Qwen 3 및 3.5, 3.6 계열은 think=false로 불필요한 생각 출력과 지연을 줄인다.
 관련 API는 [모델 목록](https://docs.ollama.com/api/tags)과
 [응답 생성](https://docs.ollama.com/api/generate)에 따른다.
 
-선택은 서버 프로세스 동안 유지된다. 재시작 후에도 같은 기본값을 쓰려면 시작 옵션/환경 변수로 지정한다.
+서버에 적용된 모델은 서버 프로세스 동안 유지된다. 앱의 역할별 선택은 사용자 설정으로 저장되며 다음 실행의 준비 버튼으로 다시 적용한다. 서버 자체의 시작 기본값은 시작 옵션/환경 변수로 지정한다.
 
 ~~~text
 kta-ai --host 0.0.0.0 --memory-gb 16 --llm-model qwen3:4b --stt-model small

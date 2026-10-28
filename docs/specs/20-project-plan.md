@@ -8,21 +8,23 @@
 
 ## Current Deployment
 
+현재 독립 실행 앱의 역할별 연결과 프리셋은 [Desktop Workflow](40-desktop-workflow.md)가 우선한다. 아래 초기 단일 서버 가정은 확장되었다.
+
 - 앱 PC: PySide6 화면, 마이크·루프백 캡처와 녹음, 대화 상태와 선택 판정.
 - AI PC: 인증된 HTTP API, Qwen/Ollama, Whisper, 공식 지식 검색.
-- 앱의 모델 호출은 RemoteLlmEngine·RemoteSttEngine을 통해 AI PC로 보낸다.
+- 앱은 로컬 또는 원격 STT, 별도 Kev 판단 서버, 원격 생성 서버를 각각 지정한다.
 - 설치와 실행: [LAN 배포 문서](../guides/20-lan-deployment.md).
-- 아래 단계별 계획의 로컬 모델 실행은 AI PC에 해당한다.
-- 현재 AI 대상: Mac 통합 메모리 16GB. 기본 Qwen 3B + Whisper small, 맥락 2048.
-- macOS/Windows 실행 경로와 앱 화면의 모델 선택, 여러 AI 서버 간 전환([AI Server Selection](30-ai-server-selection.md))을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
-- 공용 wheel과 앱용/AI용 설치 ZIP은 scripts/build_distribution.py로 생성한다.
-- TODO: 실제 두 PC에서 연결·지연시간·VRAM 검증, 통화 루프백 자동 전사 연결, 증분 음성 스트리밍.
+- 아래 초기 단계별 계획의 로컬 모델 실행은 AI PC를 가정했다. 현재 앱의 로컬 STT는 앱 PC에서 실행한다.
+- 서버 단독 기본값: Mac 통합 메모리 16GB 가이드, Qwen 3B + Whisper small, 맥락 2048. 앱 기본 프리셋은 turbo, Kev 4B, Qwen 3.5 9B다.
+- macOS/Windows 실행 경로와 앱 화면의 모델 선택, 여러 AI 서버 간 전환([AI Server Selection](40-desktop-workflow.md))을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
+- Windows 독립 실행은 scripts/build_desktop.py, 공용 wheel과 설치 ZIP은 scripts/build_distribution.py로 생성한다.
+- TODO: 실제 수업 사이트 경합 검증과 증분 음성 스트리밍. 실시간 듣기의 루프백 발화 단위 전사는 구현되어 있다.
 
 ## Implementation Status
 
 | 영역 | 초기 설계 | 현재 구현 | 비고 |
 |---|---|---|---|
-| 발화 분류 | 휴리스틱 + LLM 1회(분류·정제·매칭 JSON) | **휴리스틱만** (`triage.triage`: question/chat/noise + 문자 기반 언어 감지) | LLM 정제 단계 없음. 오분류는 전사 줄 클릭 승격으로 복구 |
+| 발화 분류 | 휴리스틱 + LLM 1회(분류·정제·매칭 JSON) | 선택한 Kev 판단 또는 기존 규칙, 문자 기반 언어 감지 | LLM 정제 단계 없음. 오분류는 전사 줄 클릭 승격으로 복구 |
 | 제안 형식 | 상대 언어 문장 3개 + 한국어 뜻 | **짧은 핵심어 슬롯** 3개 (예: "무슨 음식") + 4번 "그 외" | `Suggestion.text`는 핵심어, `intent`는 슬롯 |
 | 부분 전사 미리보기 | 없음 | 모델 없이 규칙으로 슬롯 예측(`suggestions.predict_core_suggestions`) | 현재 여행·일반 슬롯 사전만 있음 |
 | 선택 판정 | 어휘 유사도 → 애매하면 LLM | **어휘 대조만** (`state.explain_match`, 임계 0.45). 미달이면 "그 외" | 판정 근거를 컨트롤 창에 표시 |

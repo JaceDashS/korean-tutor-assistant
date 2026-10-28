@@ -2,7 +2,65 @@
 from __future__ import annotations
 import os
 import platform
+from contextlib import contextmanager
 from typing import Any
+
+
+@contextmanager
+def audio_thread():
+    """Initialize Windows COM on each capture thread and balance successful initialization."""
+    if platform.system() != "Windows":
+        yield
+        return
+    import soundcard  # Initialize the backend before adding our own COM reference.
+    import ctypes
+    ole = ctypes.WinDLL("ole32")
+    ole.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    ole.CoInitializeEx.restype = ctypes.c_long
+    result = ole.CoInitializeEx(None, 0)
+    if result < 0 and result != -2147417850:
+        raise OSError(f"Windows audio COM initialization failed: {result}")
+    try:
+        yield
+    finally:
+        if result >= 0:
+            ole.CoUninitialize()
+
+
+class _MicrophoneRecorder:
+    def __init__(self, index: int, samplerate: int, channels: int, blocksize: int):
+        import sounddevice as sd
+        self.stream = sd.InputStream(device=index, samplerate=samplerate, channels=channels,
+                                     dtype="float32", blocksize=blocksize,
+                                     extra_settings=sd.WasapiSettings(auto_convert=True))
+
+    def __enter__(self):
+        self.stream.start()
+        return self
+
+    def record(self, numframes):
+        samples, _overflowed = self.stream.read(numframes)
+        return samples
+
+    def __exit__(self, *_args):
+        self.stream.stop()
+        self.stream.close()
+
+
+class _WindowsMicrophone:
+    def __init__(self, device):
+        import sounddevice as sd
+        self.id, self.name = device.id, device.name
+        matches = [(index, spec) for index, spec in enumerate(sd.query_devices())
+                   if spec["name"] == self.name and spec["max_input_channels"] > 0
+                   and sd.query_hostapis(spec["hostapi"])["name"] == "Windows WASAPI"]
+        if len(matches) != 1:
+            raise RuntimeError("마이크를 고유하게 찾지 못했습니다. 입력 장치를 다시 선택하세요.")
+        self.index, spec = matches[0]
+        self.channels = min(2, spec["max_input_channels"])
+
+    def recorder(self, samplerate, channels, blocksize):
+        return _MicrophoneRecorder(self.index, samplerate, channels, blocksize)
 
 
 def _input_by_id(sc: Any, device_id: str) -> Any:
@@ -14,12 +72,15 @@ def _input_by_id(sc: Any, device_id: str) -> Any:
 
 
 def microphone(sc: Any | None = None) -> Any:
+    native = sc is None
     if sc is None:
         import soundcard as sc
     selected = os.environ.get("KTA_MIC_DEVICE", "")
     device = _input_by_id(sc, selected) if selected else sc.default_microphone()
     if device is None:
         raise RuntimeError("마이크가 없습니다. macOS에서는 실행 앱의 마이크 권한도 확인하세요.")
+    if native and platform.system() == "Windows" and not getattr(device, "isloopback", False):
+        return _WindowsMicrophone(device)
     return device
 
 

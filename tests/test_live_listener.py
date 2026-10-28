@@ -9,6 +9,8 @@ from PySide6.QtCore import QCoreApplication
 
 from src.korean_tutor_assistant.audio.live import LiveListener, TranscriptionQueue
 from src.korean_tutor_assistant.audio.segmenter import SAMPLE_RATE
+from src.korean_tutor_assistant.audio.signal_test import SignalMonitor, signal_levels
+from unittest.mock import patch, Mock
 
 
 def _clip(voice_sec: float, *, tail_sec: float = 1.5) -> np.ndarray:
@@ -18,6 +20,34 @@ def _clip(voice_sec: float, *, tail_sec: float = 1.5) -> np.ndarray:
     lead = (rng.standard_normal(SAMPLE_RATE) * 0.001).astype(np.float32)
     tail = np.zeros(int(tail_sec * SAMPLE_RATE), dtype=np.float32)
     return np.concatenate((lead, voice, tail))
+
+
+class SignalMonitorTests(unittest.TestCase):
+    def test_stereo_signal_does_not_cancel_and_silence_has_floor(self):
+        stereo = np.array([[.1, -.1], [.1, -.1]], dtype=np.float32)
+        db, peak = signal_levels(stereo)
+        self.assertAlmostEqual(db, -20, places=4)
+        self.assertAlmostEqual(peak, .1, places=5)
+        self.assertEqual(signal_levels(np.zeros((20, 2)))[0], -90)
+
+    def test_signal_monitor_has_no_transcription_or_network_calls(self):
+        application = QCoreApplication.instance() or QCoreApplication([])
+        monitor = SignalMonitor()
+        observed = []
+        monitor.level.connect(lambda db, peak: observed.append(peak))
+        device = _Device(np.full(16000, .2, dtype=np.float32))
+        with patch("src.korean_tutor_assistant.audio.devices.microphone", return_value=device), \
+             patch("urllib.request.OpenerDirector.open", side_effect=AssertionError("network")), \
+             patch("src.korean_tutor_assistant.stt.faster_whisper_engine.FasterWhisperEngine.transcribe", side_effect=AssertionError("transcription")):
+            monitor.start("me")
+            deadline = time.monotonic() + 1
+            while not observed and time.monotonic() < deadline:
+                application.processEvents()
+                time.sleep(.005)
+            monitor.stop()
+            application.processEvents()
+        self.assertFalse(monitor.is_running)
+        self.assertTrue(observed)
 
 
 class _Recorder:
@@ -106,6 +136,18 @@ class TranscriptionQueueTests(unittest.TestCase):
 
 
 class LiveListenerTests(unittest.TestCase):
+    def test_cannot_restart_while_previous_transcription_is_finishing(self):
+        listener = LiveListener(_FakeStt())
+        listener._worker = Mock()
+        listener._worker.is_alive.return_value = True
+        errors = []
+        listener.error.connect(errors.append)
+        self.assertTrue(listener.is_stopping)
+        self.assertFalse(listener.start())
+        self.assertTrue(errors)
+        listener._worker.is_alive.return_value = False
+        self.assertFalse(listener.is_stopping)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QCoreApplication.instance() or QCoreApplication([])

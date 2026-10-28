@@ -129,7 +129,16 @@ class LiveListener(QObject):
         with self._lock:
             return self._running
 
+    @property
+    def is_stopping(self) -> bool:
+        """Whether stopped capture or transcription threads still need to release their engines."""
+        return not self.is_running and any(thread.is_alive() for thread in
+            [*self._threads, *([self._worker] if self._worker is not None else [])])
+
     def start(self) -> bool:
+        if self.is_stopping:
+            self.error.emit("이전 듣기를 정리하는 중입니다. 잠시 후 다시 시작하세요.")
+            return False
         with self._lock:
             if self._running:
                 return False
@@ -183,15 +192,17 @@ class LiveListener(QObject):
         queue = self._queue
         segmenter = UtteranceSegmenter(partials=source == "them")
         try:
-            device = factory()
-            channels = max(1, int(getattr(device, "channels", 1)))
-            with device.recorder(samplerate=SAMPLE_RATE, channels=channels,
-                                 blocksize=self.blocksize) as recorder:
-                while not self._stop_event.is_set():
-                    samples = _mono(recorder.record(numframes=self.blocksize))
-                    for segment in segmenter.feed(samples):
-                        queue.put(source, segment.audio, final=segment.final,
-                                  utterance_id=segment.utterance_id)
+            from .devices import audio_thread
+            with audio_thread():
+                device = factory()
+                channels = max(1, int(getattr(device, "channels", 1)))
+                with device.recorder(samplerate=SAMPLE_RATE, channels=channels,
+                                     blocksize=self.blocksize) as recorder:
+                    while not self._stop_event.is_set():
+                        samples = _mono(recorder.record(numframes=self.blocksize))
+                        for segment in segmenter.feed(samples):
+                            queue.put(source, segment.audio, final=segment.final,
+                                      utterance_id=segment.utterance_id)
         except Exception as exc:
             if not self._stop_event.is_set():
                 self.error.emit(f"{source} 실시간 듣기 실패: {type(exc).__name__}: {exc}")

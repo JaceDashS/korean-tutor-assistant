@@ -1,5 +1,18 @@
 # Glossary
 
+## Pipeline Preset
+- Definition: 음성 인식·응답 필요 판단·답변 생성의 모델과 사용 여부를 고르는 실험용 실행 설정. 컴퓨터와 인증 정보는 프리셋 변경 시 유지한다.
+- Code: `PipelineSettings`, `apply_preset`, `SetupPanel`
+- Related: [Desktop Workflow](specs/40-desktop-workflow.md)
+
+## Signal Check
+- Definition: 선택한 입력 장치의 신호 크기를 dBFS와 미터로 확인하는 기능. 전사, 녹음 파일 저장 또는 모델 호출을 하지 않는다.
+- Code: `SignalMonitor`, `signal_levels`
+
+## Judge
+- Definition: 한국어 질문에 대한 답변과 후속 대화 제안의 필요 여부를 각각 판정하는 모델. 발화 선택 매칭과 구분한다.
+- Code: `JudgeClient`, `QUESTIONS`
+
 ## Model Lab
 Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를 비교하는 브라우저 도구.
 
@@ -10,7 +23,7 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Definition: 앱이 고를 수 있는 AI 서버 하나의 표시 이름, URL, 토큰. 서버 목록 JSON의 `servers` 항목 하나에 해당한다.
 - Code: `ServerProfile`, `load_server_profiles()`, `KTA_AI_SERVERS`
 - Avoid: "호스트"와 섞어 쓰지 않는다. 앱 화면에서는 "서버"라고 부른다.
-- Related: [AI Server Selection](specs/30-ai-server-selection.md)
+- Related: [AI Server Selection](specs/40-desktop-workflow.md)
 
 ## Runtime
 각 Mac의 로컬 Python 가상환경과 Ollama 실행 파일. 공유 소스와 분리한다.

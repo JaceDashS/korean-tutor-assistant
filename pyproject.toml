@@ -9,7 +9,7 @@ kta = "korean_tutor_assistant.app:main"
 kta-ai = "korean_tutor_assistant.inference.server:main"
 
 [project.optional-dependencies]
-app = ["PySide6", "soundcard", "numpy"]
+app = ["PySide6", "soundcard", "sounddevice>=0.5.5; sys_platform == 'win32'", "numpy"]
 ai = ["faster-whisper", "numpy"]
 cuda = ["nvidia-cudnn-cu12; sys_platform == 'win32'", "nvidia-cublas-cu12; sys_platform == 'win32'"]
 

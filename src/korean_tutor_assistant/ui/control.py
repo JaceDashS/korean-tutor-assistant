@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSlider,
+    QTabWidget,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -71,10 +73,10 @@ class ControlWindow(QWidget):
     models_apply_requested = Signal(str, str)
     server_selected = Signal(str)
 
-    def __init__(self) -> None:
+    def __init__(self, settings=None) -> None:
         super().__init__()
-        self.setWindowTitle("korean-tutor-assistant — 컨트롤")
-        self.resize(560, 760)
+        self.setWindowTitle("한국어 튜터 도우미")
+        self.resize(720, 860)
         self._pending: list = []
         self._llm_status_text = "대기"
         self._stt_status_text = "대기"
@@ -83,11 +85,59 @@ class ControlWindow(QWidget):
         self._mic_test_running = False
 
         root = QVBoxLayout(self)
-        root.addWidget(self._build_models())
-        root.addWidget(self._build_sim())
-        root.addWidget(self._build_transcript(), 1)
-        root.addWidget(self._build_selection(), 1)
-        root.addWidget(self._build_options())
+        root.setContentsMargins(22, 18, 22, 18)
+        title = QLabel("한국어 튜터 도우미")
+        title.setObjectName("title")
+        root.addWidget(title)
+        subtitle = QLabel("음성 입력을 확인하고, 수업에 맞는 모델로 대화를 시작하세요.")
+        subtitle.setWordWrap(True)
+        subtitle.setObjectName("muted")
+        root.addWidget(subtitle)
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
+
+        def page(title):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.NoFrame)
+            content = QWidget()
+            layout = QVBoxLayout(content)
+            scroll.setWidget(content)
+            self.tabs.addTab(scroll, title)
+            return layout
+
+        from .setup import SetupPanel
+        from ..workspace import PipelineSettings
+        self.setup = SetupPanel(settings or PipelineSettings())
+        setup_page = page("시작 준비")
+        setup_page.addWidget(self.setup)
+        lesson = page("수업")
+        options = self._build_options()
+        lesson.addWidget(options)
+        lesson.addWidget(self._build_transcript(), 1)
+        developer = page("개발자 도구")
+        legacy_models = self._build_models()
+        legacy_models.setParent(self)
+        legacy_models.hide()
+        developer.addWidget(self._build_sim())
+        developer.addWidget(self._build_selection(), 1)
+        self.setStyleSheet("""
+            QWidget { font-family: 'Malgun Gothic'; font-size: 13px; color: #243247; }
+            QWidget#muted, QLabel#muted { color: #63748b; }
+            QLabel#title { font-size: 25px; font-weight: 700; }
+            QTabWidget::pane { border: 0; background: #f4f7fb; }
+            QTabBar::tab { padding: 11px 22px; background: #e8edf5; margin-right: 4px; border-radius: 6px; }
+            QTabBar::tab:selected { background: #dceaff; color: #174eaa; font-weight: 600; }
+            QGroupBox { background: white; border: 1px solid #dce3ed; border-radius: 10px; margin-top: 16px; padding: 18px 14px 12px; }
+            QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 5px; font-weight: 600; }
+            QPushButton { padding: 9px 13px; border: 1px solid #cbd6e6; border-radius: 6px; background: #f5f8fc; }
+            QPushButton:hover { background: #e5eefc; }
+            QPushButton#primary { background: #245dcc; color: white; border: 0; font-weight: 600; }
+            QPushButton:disabled { background: #edf0f5; color: #8792a4; }
+            QComboBox, QLineEdit { min-height: 29px; border: 1px solid #cbd6e6; border-radius: 5px; padding: 3px 7px; background: white; }
+            QProgressBar { border: 1px solid #dce3ed; border-radius: 5px; min-height: 24px; text-align: center; }
+            QProgressBar::chunk { background: #62bf9c; border-radius: 4px; }
+        """)
 
         self.lbl_state = QLabel()
         self.lbl_state.setStyleSheet("color: gray; font-size: 11px;")

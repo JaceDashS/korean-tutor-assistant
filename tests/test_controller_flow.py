@@ -36,6 +36,32 @@ class _FakeLlm:
 
 
 class ControllerFlowTests(unittest.TestCase):
+    def test_judge_routes_all_four_outcomes(self) -> None:
+        for flags in ((False, False), (True, False), (False, True), (True, True)):
+            controller = self._controller()
+            controller.judge = type("Judge", (), {"classify": lambda _, text, f=flags: f})()
+            controller._run_llm = lambda operation, fallback, on_success, **_: on_success(operation())
+            answers, suggestions = [], []
+            controller.answer_ready.connect(lambda *_: answers.append(True))
+            controller.suggestions_ready.connect(lambda *_: suggestions.append(True))
+            controller.submit("them", "그렇군요")
+            self.assertEqual((bool(answers), bool(suggestions)), flags)
+
+    def test_independent_configuration_does_not_prepare_or_share_clients(self) -> None:
+        from src.korean_tutor_assistant.workspace import PipelineSettings
+        from src.korean_tutor_assistant.inference.client import InferenceClient
+        controller = self._controller()
+        settings = PipelineSettings()
+        settings.stt.url = "http://192.168.0.42:8765"
+        with patch.object(InferenceClient, "request", side_effect=AssertionError("unexpected network")):
+            controller.configure_pipeline(settings)
+        self.assertEqual(controller.stt.client.url, settings.stt.url)
+        self.assertEqual(controller.llm.client.url, settings.llm.url)
+        self.assertIsNot(controller.stt.client, controller.llm.client)
+        self.assertEqual(controller.judge.url, settings.judge.url)
+        self.assertIs(controller.listener.stt, controller.stt)
+        self.assertFalse(controller.pipeline_ready)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QCoreApplication.instance() or QCoreApplication([])

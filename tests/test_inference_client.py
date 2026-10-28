@@ -3,12 +3,33 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from src.korean_tutor_assistant.inference.client import InferenceClient, load_server_profiles
+from src.korean_tutor_assistant.inference.client import InferenceError
+from src.korean_tutor_assistant.inference.judge import JudgeClient
 
 
 class ServerProfileTests(unittest.TestCase):
+    def test_judge_four_outcomes_and_malformed_scores(self) -> None:
+        client = JudgeClient("http://localhost:18765", "test")
+        for a, s, expected in [(0.9, 0.9, (True, True)), (0.9, 0.1, (True, False)),
+                               (0.1, 0.9, (False, True)), (0.1, 0.1, (False, False))]:
+            with patch.object(client, "_request", return_value={"answers": {"answer": {"noul": a}, "suggest": {"noul": s}}}):
+                self.assertEqual(client.classify("발화"), expected)
+        with patch.object(client, "_request", return_value={"answers": {"answer": {"noul": float("nan")}, "suggest": {"noul": .8}}}):
+            with self.assertRaises(InferenceError):
+                client.classify("발화")
+
+    def test_judge_prepare_reads_kev_model_cards(self):
+        client = JudgeClient("http://localhost:18765", "test")
+        with patch.object(client, "_request", return_value={"models": [{"name": "kev-latest"}, {"name": "jev-latest"}]}):
+            client.prepare()
+        with patch.object(client, "_request", return_value={"models": [{"name": "other-model"}]}):
+            with self.assertRaises(InferenceError):
+                client.prepare()
+
     def _write(self, data: object) -> Path:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

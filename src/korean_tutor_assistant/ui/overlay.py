@@ -470,10 +470,13 @@ class OverlayWindow(QWidget):
         context: str,
         suggestions: list,
         preview: bool = False,
+        answer_text: str = "",
     ) -> None:
         self._clear_body()
         self.lab_meta.setStyleSheet(f"color: {DIMMER}; background: transparent;")
         self._set_header(f"{meta} · 예측" if preview else meta, context)
+        if answer_text:
+            self.body.addWidget(_label(answer_text, size=13))
         for s in suggestions:
             row = SuggestionRow(s.index, s.text, s.intent, s.gloss, interactive=not preview)
             if not preview:

@@ -1,0 +1,53 @@
+# Desktop Workflow
+
+## Independent Engines
+
+- Input: `PipelineSettings`의 역할별 `Endpoint`, 장치 ID, 프리셋.
+- Output: 각각의 엔진, 준비 상태, 답변 및 제안 또는 명시적 오류.
+- Code: `src/korean_tutor_assistant/workspace.py`의 `Endpoint`, `PipelineSettings.validate`, `save`, `load`, `user_directory`, `apply_preset`, `PRESET_LABELS`는 사용자 경로, 검증, 원자적 저장, 초기값과 세 프리셋을 담당한다. 토큰은 객체 문자열 표현에서 제외한다.
+- Code: `src/korean_tutor_assistant/controller.py`의 `Controller.configure_pipeline`, `prepare_pipeline`은 연결 할당과 실제 준비를 분리한다. 생성 서버에는 LLM 모델만, 원격 STT 서버에는 STT 모델만 구성 요청한다. 로컬 STT는 지연 생성한 `FasterWhisperEngine`이다. 준비 실패 시 듣기를 차단하고 역할별 오류를 표시한다.
+- Code: `src/korean_tutor_assistant/inference/judge.py`의 `JudgeClient.prepare`, `classify`, `QUESTIONS`는 Kev의 `/v1/models`, `/v1/systemone`을 사용한다. 기존 영어 지시문과 임계값 answer 0.548, suggest 0.455를 유지한다. 오류를 규칙 판정 성공으로 대체하지 않는다. 개발자 시뮬레이션의 기존 목업 정책만 유지한다.
+- 판단은 워커에서 실행하고 요청 세대로 오래된 결과를 무효화한다. 둘 다 필요하면 답변과 제안을 별도 생성한다. `ui/overlay.py`의 `show_suggestions(answer_text=...)`가 같은 발화의 답변도 유지한다.
+
+```mermaid
+flowchart LR
+ A[Audio] --> B[Selected STT]
+ B --> C[Selected judge or rules]
+ C --> D[Selected generation server]
+ D --> E[Answer and suggestions]
+```
+
+## Signal Monitor
+
+- Input: 선택한 입력 장치의 48 kHz 오디오 블록.
+- Output: RMS dBFS 및 절대 피크, 장치 오류와 실행 상태.
+- Code: `src/korean_tutor_assistant/audio/signal_test.py`의 `signal_levels`는 채널별 에너지를 합산해 역상 상쇄를 피한다. `SignalMonitor.start`, `stop`, `is_running`은 한 입력 장치의 스레드 수명만 관리한다. 블록은 측정 후 버린다.
+- `src/korean_tutor_assistant/ui/setup.py`의 `SetupPanel`은 프리셋, 역할별 설정, 장치 새로고침, 입력 테스트, 모델 준비를 제공한다. `set_settings`, `read_settings`, `refresh_devices`, `set_busy`, `set_locked`, `show_status`는 UI와 컨트롤러 사이의 공개 계약이다.
+- `src/korean_tutor_assistant/ui/control.py`의 `ControlWindow`는 스크롤 가능한 준비, 수업, 개발자 탭을 사용한다. 기존 시뮬레이션·전사·오버레이 조작을 재사용한다.
+- `src/korean_tutor_assistant/app.py`의 `main`은 모델 자동 적재 없이 열고, 사용자 저장 위치와 신호 테스트 상호 배제를 연결한다. `--smoke-test REPORT`는 연결 없이 UI, 장치 열거, 포함 자료, 모델 미적재 상태와 화면을 기록한다.
+- Windows 테마에 따른 대비 차이를 피하도록 Fusion 스타일과 명시적인 밝은 팔레트를 적용한다. `--smoke-audio WAV`는 smoke test에만 추가할 수 있고 로컬 STT 진단 결과를 기록한다.
+
+## Standalone Build
+
+- `scripts/desktop_entry.py`의 `main`은 창 모드 시작 실패를 대화상자로 알린다.
+- `scripts/build_desktop.py`의 `main`은 PyInstaller onefile windowed 빌드, 명시한 공식 지식 자료, Whisper 런타임과 CUDA DLL, 라이선스, 해시 명세를 만든다. 개인 설정과 음성 폴더는 수집하지 않는다.
+- `src/korean_tutor_assistant/cuda_dll.py`의 `nvidia_dll_dirs`는 frozen 추출 폴더도 검색한다. `ensure_cuda_dlls`는 기존 import 전 PATH 처리를 재사용한다.
+- Python·Qt·추론 런타임은 포함하지만 모델 가중치는 첫 준비 시 사용자 캐시에서 찾거나 다운로드한다. 원격 모델 서버와 NVIDIA 드라이버는 외부 실행 조건이다.
+- Build reference: [PyInstaller usage](https://www.pyinstaller.org/en/stable/usage.html).
+
+## Representative Scenario
+
+- Input: 정확도 우선 프리셋, 로컬 turbo, Main의 Kev, Node의 Qwen.
+- Steps: 입력 테스트로 장치를 확인하고 중지한다. 토큰을 입력하고 저장 및 모델 준비를 누른다. 준비 완료 후 수업 탭에서 듣기를 시작한다.
+- Expected result: 전사는 로컬, 판단은 Main, 생성은 Node에서 실행된다. 판단이 둘 다 필요라고 하면 답변과 제안을 함께 표시한다.
+- [All Scenarios](../testing/scenarios/40-desktop-workflow.md)
+- [Specification](../specs/40-desktop-workflow.md)
+- [Architecture](../architecture/10-overview.md)
+
+## Windows Audio Capture
+
+- Code: `src/korean_tutor_assistant/audio/devices.py`의 `audio_thread`는 각 오디오 스레드에서 COM을 초기화하고 성공한 참조만 해제한다. [Microsoft COM contract](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex)를 따른다.
+- Windows 마이크는 SoundCard의 장치 ID를 유지하면서 이름이 정확히 하나 일치하는 WASAPI 입력을 PortAudio로 연다. 기존 USB 마이크가 사용하는 PCM 형식도 지원한다. 모호한 이름은 다른 장치로 추정하지 않고 오류로 표시한다. 출력 루프백은 기존 SoundCard를 사용한다.
+- `audio/live.py`, `audio/recorder.py`, `audio/mic_test.py`는 동일한 오디오 스레드 컨텍스트를 재사용한다. 모니터도 같은 초기화 규칙을 사용한다. Windows 앱 의존성에 sounddevice를 추가하고 배포 파일에 PortAudio를 포함한다.
+- `LiveListener.is_stopping`은 중지 후 남은 캡처·전사 스레드를 확인한다. 정리 중인 엔진을 다른 설정으로 바꾸거나 같은 리스너를 재시작하지 않는다.
+- PortAudio reference: [sounddevice usage](https://github.com/spatialaudio/python-sounddevice/blob/master/doc/usage.rst).

@@ -1,3 +1,5 @@
+> Archived 2026-10-29: The shared server selector was replaced by independent role settings. Replaced by [Desktop Workflow](../../specs/40-desktop-workflow.md).
+
 # AI Server Selection
 
 앱은 설정 파일에 등록된 여러 AI 서버(예: 32GB Mac과 16GB Mac) 중 하나를 컨트롤 창에서 골라, 다시 실행하지 않고 전환한다. 32GB에서 여러 모델을 비교해 본 뒤 품질 차이가 없으면 16GB 서버를 시작 서버로 고정해 쓰는 운영을 지원한다.

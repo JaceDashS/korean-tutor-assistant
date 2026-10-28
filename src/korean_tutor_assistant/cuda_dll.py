@@ -27,6 +27,8 @@ def nvidia_dll_dirs() -> list[str]:
     """pip로 설치된 NVIDIA 라이브러리의 bin 디렉터리 목록."""
     dirs: list[str] = []
     roots = [*site.getsitepackages(), site.getusersitepackages()]
+    if getattr(sys, "frozen", False):
+        roots.insert(0, sys._MEIPASS)
     for root in roots:
         dirs.extend(glob.glob(os.path.join(root, "nvidia", "*", "bin")))
     return sorted(set(dirs))

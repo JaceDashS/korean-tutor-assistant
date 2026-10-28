@@ -165,24 +165,26 @@ class SessionRecorder(QObject):
         path: Path,
     ) -> None:
         try:
-            device = factory()
-            channels = max(1, int(getattr(device, "channels", 1)))
-            with device.recorder(
-                samplerate=self.samplerate,
-                channels=channels,
-                blocksize=self.blocksize,
-            ) as recorder, wave.open(str(path), "wb") as output:
-                output.setnchannels(channels)
-                output.setsampwidth(2)
-                output.setframerate(self.samplerate)
+            from .devices import audio_thread
+            with audio_thread():
+                device = factory()
+                channels = max(1, int(getattr(device, "channels", 1)))
+                with device.recorder(
+                    samplerate=self.samplerate,
+                    channels=channels,
+                    blocksize=self.blocksize,
+                ) as recorder, wave.open(str(path), "wb") as output:
+                    output.setnchannels(channels)
+                    output.setsampwidth(2)
+                    output.setframerate(self.samplerate)
 
-                while not self._stop_event.is_set():
-                    samples = recorder.record(numframes=self.blocksize)
-                    pcm, frames = _float_to_pcm16(samples, channels)
-                    if pcm:
-                        output.writeframes(pcm)
-                        with self._lock:
-                            self._frames[source] += frames
+                    while not self._stop_event.is_set():
+                        samples = recorder.record(numframes=self.blocksize)
+                        pcm, frames = _float_to_pcm16(samples, channels)
+                        if pcm:
+                            output.writeframes(pcm)
+                            with self._lock:
+                                self._frames[source] += frames
         except Exception as exc:
             if not self._stop_event.is_set():
                 message = f"{source} 녹음 실패: {type(exc).__name__}: {exc}"

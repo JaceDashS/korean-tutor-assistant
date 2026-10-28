@@ -5,8 +5,7 @@ macOS/Windows 공용 배포와 모델 선택은 [플랫폼·모델 안내](30-mo
 ## Roles and Data Flow
 
 앱 컴퓨터는 GUI·오디오 캡처·녹음·대화 상태·선택 판정을 담당한다.
-AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 담당한다.
-앱 컴퓨터에는 CUDA, Ollama, faster-whisper가 필요 없다.
+AI 컴퓨터는 Qwen(Ollama)·공식 지식 검색과 선택적인 원격 Whisper를 담당한다. 독립 실행 앱은 로컬 Whisper와 별도 Kev 판단 연결을 지원한다. 전체 원격 STT 선택 시 로컬 Whisper는 실행하지 않는다.
 
     앱 PC: 마이크/루프백 → 캡처 → 원격 STT → 전사/대화 상태
                                  ↓ LAN HTTP
@@ -17,7 +16,7 @@ AI 컴퓨터는 Qwen(Ollama)·Whisper(faster-whisper)·공식 지식 검색을 �
 원본 녹음은 앱 PC의 recordings/에 남는다. 서버는 요청 음성을 메모리에서 처리하고 저장하지 않는다.
 최근 최대 6개 발화와 회피할 제안 의도를 요청마다 보내므로 서버에 대화 세션을 공유할 필요가 없다.
 현재 마이크 테스트는 기존의 부분/최종 전사 경로를 원격 STT로 연결한다.
-통화 루프백의 자동 전사 연결은 기존 미구현 단계이며 이번 변경에서도 별도 후속 작업이다.
+실시간 듣기는 마이크와 통화 루프백을 발화 단위로 선택한 STT에 보낸다. 시작 준비의 신호 테스트는 전사하지 않는다.
 
 ## AI Server Setup
 
@@ -50,9 +49,9 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 ~~~
 
 192.168.0.10은 실제 AI PC 주소로 바꾼다. kta --ai-url로 주소를 지정할 수도 있다.
-AI 서버가 여럿이면 KTA_AI_SERVERS(또는 kta --ai-servers)로 서버 목록 JSON을 지정해 컨트롤 창에서 고를 수 있다. 형식은 [AI Server Selection](../specs/30-ai-server-selection.md)을 따르며, 지정하면 KTA_AI_URL과 KTA_AI_TOKEN보다 우선한다.
+서버 목록 JSON은 servers 객체의 컴퓨터별 url, token과 선택적인 default 이름을 갖는다. KTA_AI_SERVERS는 사용자 저장 설정이 없는 첫 실행의 생성 서버 초기값이다. 현재 앱에서는 [역할별 연결 설정](50-standalone-desktop.md)으로 컴퓨터와 모델을 고르고 저장한다.
 토큰을 버전 관리 파일에 넣지 않는다. 환경 변수는 해당 PowerShell 세션에만 유지된다.
-같은 PC에서 개발할 때에도 AI 서버와 앱을 별도 프로세스로 실행한다.
+로컬 STT는 앱 안에서 실행한다. 생성과 판단을 같은 PC에서 개발할 때는 각 서버를 별도로 실행한다.
 
 ## Configuration
 

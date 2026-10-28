@@ -9,3 +9,5 @@
 - [Guides](guides/00-index.md) — 설치와 실행
 - [Benchmarks](benchmarks/00-index.md) — 모델 비교 결과
 - [API](api/00-index.md) — 추론과 측정 인터페이스
+
+- [Archive](archive/00-index.md) — 이전 화면과 요구사항

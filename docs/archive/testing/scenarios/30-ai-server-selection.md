@@ -1,3 +1,5 @@
+> Archived 2026-10-29: The shared server selector was replaced by independent role settings. Replaced by [Desktop Workflow](../../../testing/scenarios/40-desktop-workflow.md).
+
 # AI Server Selection
 
 ## AI Server Selection Scenarios
