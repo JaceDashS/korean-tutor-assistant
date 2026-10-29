@@ -23,3 +23,15 @@
 - [Design](../design/40-desktop-workflow.md)
 - [Scenarios](../testing/scenarios/40-desktop-workflow.md)
 - [Standalone Guide](../guides/50-standalone-desktop.md)
+
+
+## Desktop Appearance
+
+- 창 상단에서 라이트와 다크를 선택하고 재실행 시 같은 선택을 복원한다. 최초 실행과 읽을 수 없는 테마 설정은 라이트다.
+- 입력 필드, 메뉴, 선택과 비활성 상태도 해당 테마에서 읽을 수 있어야 한다. 전환은 모델 호출이나 연결 저장을 일으키지 않는다.
+- 저장 실패는 화면에 알리고 이전 테마를 유지한다.
+- 남색과 청록 말풍선 안에 한 글자를 넣은 앱 아이콘을 EXE, 창 및 작업 표시줄에 사용한다.
+- Example input: 다크 선택 후 앱 종료.
+- Example steps: 같은 사용자 설정 위치에서 앱 재실행.
+- Example expected result: 다크로 열리고 앱 아이콘을 표시한다.
+- [Design](../design/40-desktop-workflow.md#desktop-appearance)

@@ -12,6 +12,12 @@ Windows x64에서 `KoreanTutorAssistant.exe`를 실행한다. Python 설치는 �
 
 내 마이크는 실제 마이크, 상대 소리는 수업 앱이 사용하는 출력 장치의 루프백을 고른다. 레벨 미터 반응은 음성 인식 성공을 의미하지 않는다. dBFS는 디지털 신호 크기이며 주변 소음이나 음악도 반응한다.
 
+## Appearance
+
+창 상단의 테마에서 라이트 또는 다크를 선택한다. 선택은 즉시 저장되며 다음 실행에도 유지된다. 연결 설정 저장 및 모델 준비를 누를 필요가 없다. 최초 실행은 라이트다. 통화 오버레이는 배경 대비를 위해 기존 어두운 색을 유지한다.
+
+예시 입력은 라이트 상태의 앱이다. 다크 선택 후 종료하고 다시 실행하면 다크로 열린다. EXE와 창에는 남색 및 청록의 한 말풍선 아이콘이 표시된다.
+
 ## Computers
 
 | Role | Initial computer | Connection | Model |
@@ -38,6 +44,8 @@ Windows에서 프로젝트 가상 환경으로 실행한다.
 .venv/Scripts/python.exe -m pip install -r requirements-app.txt -r requirements-ai-windows-gpu.txt -r requirements-build.txt
 .venv/Scripts/python.exe scripts/build_desktop.py
 ```
+
+아이콘을 수정할 때는 먼저 `.venv/Scripts/python.exe scripts/generate_app_icon.py`로 SVG와 PNG 및 ICO를 다시 만든다.
 
 산출물은 `dist/windows/KoreanTutorAssistant.exe`, `START-HERE.md`, `licenses/`, `build-manifest.json`이다. 라이선스 파일도 함께 배포한다. 빌드 스크립트는 PyInstaller 6.22.0을 사용한다. 다른 OS의 독립 실행 바이너리는 해당 OS에서 별도로 빌드해야 한다.
 

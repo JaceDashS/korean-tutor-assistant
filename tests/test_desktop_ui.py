@@ -6,6 +6,59 @@ import unittest
 
 
 class DesktopUiTests(unittest.TestCase):
+    def test_theme_persistence_and_save_failure(self):
+        scenario = '''
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QPalette
+from korean_tutor_assistant.ui.control import ControlWindow
+from korean_tutor_assistant.ui.appearance import load_theme, app_icon
+from korean_tutor_assistant.workspace import PipelineSettings
+app = QApplication([])
+with tempfile.TemporaryDirectory() as folder:
+    os.environ['KTA_USER_DIR'] = folder
+    def window():
+        with patch('korean_tutor_assistant.audio.devices.list_inputs', return_value=[]):
+            return ControlWindow(PipelineSettings())
+    first = window()
+    assert first.theme == 'light'
+    assert not app_icon().isNull()
+    assert len(app_icon().availableSizes()) == 7
+    first.setup.fields['llm']['token'].setText('unsaved-token')
+    first.setup.fields['llm']['url'].setText('http://localhost:12345')
+    first.theme_selector.setCurrentIndex(first.theme_selector.findData('dark'))
+    assert first.theme == 'dark' and load_theme() == 'dark'
+    assert app.palette().color(QPalette.Window).lightness() < 50
+    assert first.setup.read_settings().llm.token == 'unsaved-token'
+    assert first.setup.read_settings().llm.url == 'http://localhost:12345'
+    assert not (Path(folder) / 'settings.private.json').exists()
+    first.close()
+    second = window()
+    assert second.theme == 'dark'
+    with patch('korean_tutor_assistant.ui.appearance.save_theme', side_effect=OSError('read only')), patch('korean_tutor_assistant.ui.control.QMessageBox.warning') as warning:
+        second.theme_selector.setCurrentIndex(second.theme_selector.findData('light'))
+        warning.assert_called_once()
+    assert second.theme == 'dark' and second.theme_selector.currentData() == 'dark'
+    assert load_theme() == 'dark'
+    second.theme_selector.setCurrentIndex(second.theme_selector.findData('light'))
+    second.close()
+    third = window()
+    assert third.theme == 'light'
+    assert app.palette().color(QPalette.Window).lightness() > 200
+    third.close()
+    preference = Path(folder) / 'appearance.private.json'
+    for bad in ('not json', '{"theme":"unknown"}', '[]', '{"theme":null}'):
+        preference.write_text(bad, encoding='utf-8')
+        assert load_theme() == 'light'
+'''
+        environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
+        result = subprocess.run([sys.executable, "-c", scenario], env=environment,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_preset_customization_and_combined_overlay(self):
         scenario = '''
 from unittest.mock import patch

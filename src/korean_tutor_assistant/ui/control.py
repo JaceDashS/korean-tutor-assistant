@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QVBoxLayout,
     QWidget,
+    QApplication,
+    QMessageBox,
 )
 
 from ..models import SelectionReport, Utterance
@@ -88,7 +90,22 @@ class ControlWindow(QWidget):
         root.setContentsMargins(22, 18, 22, 18)
         title = QLabel("한국어 튜터 도우미")
         title.setObjectName("title")
-        root.addWidget(title)
+        heading = QHBoxLayout()
+        heading.addWidget(title)
+        heading.addStretch()
+        theme_label = QLabel("테마")
+        self.theme_selector = QComboBox()
+        self.theme_selector.setAccessibleName("화면 테마")
+        from .appearance import THEMES, load_theme, app_icon
+        self.setWindowIcon(app_icon())
+        self.theme = load_theme()
+        for key, label in THEMES.items():
+            self.theme_selector.addItem(label, key)
+        self.theme_selector.setCurrentIndex(self.theme_selector.findData(self.theme))
+        theme_label.setBuddy(self.theme_selector)
+        heading.addWidget(theme_label)
+        heading.addWidget(self.theme_selector)
+        root.addLayout(heading)
         subtitle = QLabel("음성 입력을 확인하고, 수업에 맞는 모델로 대화를 시작하세요.")
         subtitle.setWordWrap(True)
         subtitle.setObjectName("muted")
@@ -121,29 +138,28 @@ class ControlWindow(QWidget):
         legacy_models.hide()
         developer.addWidget(self._build_sim())
         developer.addWidget(self._build_selection(), 1)
-        self.setStyleSheet("""
-            QWidget { font-family: 'Malgun Gothic'; font-size: 13px; color: #243247; }
-            QWidget#muted, QLabel#muted { color: #63748b; }
-            QLabel#title { font-size: 25px; font-weight: 700; }
-            QTabWidget::pane { border: 0; background: #f4f7fb; }
-            QTabBar::tab { padding: 11px 22px; background: #e8edf5; margin-right: 4px; border-radius: 6px; }
-            QTabBar::tab:selected { background: #dceaff; color: #174eaa; font-weight: 600; }
-            QGroupBox { background: white; border: 1px solid #dce3ed; border-radius: 10px; margin-top: 16px; padding: 18px 14px 12px; }
-            QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 5px; font-weight: 600; }
-            QPushButton { padding: 9px 13px; border: 1px solid #cbd6e6; border-radius: 6px; background: #f5f8fc; }
-            QPushButton:hover { background: #e5eefc; }
-            QPushButton#primary { background: #245dcc; color: white; border: 0; font-weight: 600; }
-            QPushButton:disabled { background: #edf0f5; color: #8792a4; }
-            QComboBox, QLineEdit { min-height: 29px; border: 1px solid #cbd6e6; border-radius: 5px; padding: 3px 7px; background: white; }
-            QProgressBar { border: 1px solid #dce3ed; border-radius: 5px; min-height: 24px; text-align: center; }
-            QProgressBar::chunk { background: #62bf9c; border-radius: 4px; }
-        """)
+        from .appearance import apply_theme
+        apply_theme(QApplication.instance(), self, self.theme)
+        self.theme_selector.currentIndexChanged.connect(self._change_theme)
 
         self.lbl_state = QLabel()
-        self.lbl_state.setStyleSheet("color: gray; font-size: 11px;")
+        self.lbl_state.setStyleSheet("font-size: 11px;")
         root.addWidget(self.lbl_state)
         self._set_started(False)
         self.set_state("IDLE", 0, 0)
+
+    def _change_theme(self, index: int) -> None:
+        from .appearance import apply_theme, save_theme
+        selected = self.theme_selector.itemData(index)
+        try:
+            save_theme(selected)
+        except (OSError, ValueError) as exc:
+            self.theme_selector.blockSignals(True)
+            self.theme_selector.setCurrentIndex(self.theme_selector.findData(self.theme))
+            self.theme_selector.blockSignals(False)
+            QMessageBox.warning(self, "테마 저장 실패", f"테마를 저장하지 못했습니다: {exc}")
+            return
+        apply_theme(QApplication.instance(), self, selected)
 
     def _build_models(self) -> QWidget:
         box = QGroupBox("AI 서버 모델")
@@ -314,13 +330,13 @@ class ControlWindow(QWidget):
         row3.addWidget(self.btn_say)
         lay.addLayout(row3)
         hint = QLabel("‘이대로 말하기’ = 제안을 그대로 발화 → 매칭 경로 검증")
-        hint.setStyleSheet("color: gray; font-size: 11px;")
+        hint.setStyleSheet("font-size: 11px;")
         lay.addWidget(hint)
         self.lbl_llm_status = QLabel(
             "LLM · STT: AI 서버 설정 확인 중"
         )
         self.lbl_llm_status.setWordWrap(True)
-        self.lbl_llm_status.setStyleSheet("color: gray; font-size: 11px;")
+        self.lbl_llm_status.setStyleSheet("font-size: 11px;")
         lay.addWidget(self.lbl_llm_status)
         lay.addWidget(self._build_developer_simulation())
         return box
@@ -333,7 +349,7 @@ class ControlWindow(QWidget):
             "응답 원문은 전사에만 표시하고 오버레이에는 다음 선택지만 표시합니다."
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray; font-size: 11px;")
+        hint.setStyleSheet("font-size: 11px;")
         lay.addWidget(hint)
 
         mic_row = QHBoxLayout()
@@ -347,7 +363,7 @@ class ControlWindow(QWidget):
         mic_row.addWidget(self.btn_mic_test)
         lay.addLayout(mic_row)
         self.lbl_mic_test = QLabel("마이크 테스트 대기")
-        self.lbl_mic_test.setStyleSheet("color: gray; font-size: 11px;")
+        self.lbl_mic_test.setStyleSheet("font-size: 11px;")
         lay.addWidget(self.lbl_mic_test)
         return box
 
@@ -445,7 +461,7 @@ class ControlWindow(QWidget):
         self.list_transcript.itemDoubleClicked.connect(self._promote)
         lay.addWidget(self.list_transcript)
         hint = QLabel("줄을 더블클릭하면 질문으로 승격합니다 (미탐 복구)")
-        hint.setStyleSheet("color: gray; font-size: 11px;")
+        hint.setStyleSheet("font-size: 11px;")
         lay.addWidget(hint)
         return box
 
@@ -465,7 +481,7 @@ class ControlWindow(QWidget):
             "뒤로 밀립니다. 판정 줄의 점수는 내 발화와의 유사도입니다."
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray; font-size: 11px;")
+        hint.setStyleSheet("font-size: 11px;")
         lay.addWidget(hint)
         return box
 
@@ -551,7 +567,7 @@ class ControlWindow(QWidget):
         row_listen.addWidget(self.btn_listen)
         self.lbl_listen = QLabel("듣지 않음 · 헤드폰 사용 권장")
         self.lbl_listen.setWordWrap(True)
-        self.lbl_listen.setStyleSheet("color: gray; font-size: 11px;")
+        self.lbl_listen.setStyleSheet("font-size: 11px;")
         row_listen.addWidget(self.lbl_listen, 1)
         lay.addLayout(row_listen)
 
@@ -562,7 +578,7 @@ class ControlWindow(QWidget):
         row3.addWidget(self.btn_record)
         self.lbl_recording = QLabel("녹음 안 함")
         self.lbl_recording.setWordWrap(True)
-        self.lbl_recording.setStyleSheet("color: gray; font-size: 11px;")
+        self.lbl_recording.setStyleSheet("font-size: 11px;")
         row3.addWidget(self.lbl_recording, 1)
         lay.addLayout(row3)
         return box

@@ -25,6 +25,8 @@ def main() -> int:
     work = ROOT / "build/desktop"
     work.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
+               "--icon", str(ROOT / "src/korean_tutor_assistant/ui/assets/app.ico"),
+               "--add-data", str(ROOT / "src/korean_tutor_assistant/ui/assets") + ":korean_tutor_assistant/ui/assets",
                "--name", "KoreanTutorAssistant", "--paths", str(ROOT / "src"),
                "--distpath", str(output), "--workpath", str(work / "work"), "--specpath", str(work),
                "--collect-data", "faster_whisper", "--collect-data", "certifi",

@@ -51,3 +51,37 @@
 - Steps: 사용자가 모델 준비를 요청한다. 로컬 Whisper는 faster whisper의 다운로드 경로를 사용한다. Qwen 서버는 현재 설치된 모델 목록을 검사하며, Kev는 실행 중인 서버의 모델 목록을 검사한다.
 - Expected result: 로컬 Whisper는 인터넷이 가능하면 모델을 다운로드하고 같은 사용자 캐시를 재사용한다. Qwen 미설치는 명시적 오류다. 현재 앱이 Qwen과 Kev의 설치나 서버 시작까지 자동 수행하지 않는다. SSH로 설치를 시작해도 모델 파일은 해당 실행 컴퓨터의 로컬 캐시에 저장한다.
 - Verification: 2026-10-29 패키지 목록과 STT 생성자, 서버 configure 및 판단 prepare 코드를 확인했다. 이 사례의 빈 캐시 다운로드를 새로 실행한 검증은 아니다.
+
+
+## Appearance Persistence
+
+- Input: 새 사용자 설정 위치, 라이트 창, 편집 중인 모델 주소와 토큰.
+- Steps: 다크 선택, 세 탭과 연결 펼침 확인, 창 종료 후 재생성, 라이트 전환 후 재생성.
+- Expected result: 각 선택이 복원된다. 연결 편집 값과 모델 준비 상태가 전환으로 바뀌지 않는다. 설정 파일이 없거나 잘못된 경우 라이트로 열린다.
+- Test: `tests/test_desktop_ui.py`의 `test_theme_persistence_and_save_failure`.
+- [Design](../../design/40-desktop-workflow.md#desktop-appearance)
+
+## Appearance Save Failure
+
+- Input: 라이트 창, 테마 저장 시 파일 쓰기 오류.
+- Steps: 다크 선택 시도.
+- Expected result: 오류 대화상자를 표시하고 선택기와 화면은 기존 라이트로 유지된다.
+- Test: `tests/test_desktop_ui.py`의 `test_theme_persistence_and_save_failure`.
+
+## Application Icon
+
+- Input: 패키지의 7종 해상도 ICO와 새 EXE.
+- Steps: 런타임 아이콘을 로드하고 EXE 아이콘 리소스를 검사한다. 라이트와 다크 화면에서 창 아이콘을 확인한다.
+- Expected result: 남색 바탕과 청록 말풍선 및 한 글자가 표시되고 EXE에 아이콘 리소스가 포함된다.
+- Validation: [Standalone Guide](../../guides/50-standalone-desktop.md).
+
+## Appearance Verification
+
+- Verification date: 2026-10-29.
+- Source validation: 전체 unittest 91개 통과. Qt 창 재생성으로 라이트와 다크 복원, 저장 실패 복구, 연결 편집 보존, 잘못된 설정의 라이트 복구를 확인했다.
+- Visual validation: 두 테마의 시작 준비 및 다크 수업과 개발자 도구, 연결 펼침, 600 x 720 논리 픽셀 창을 렌더링하여 확인했다.
+- Input: 두 테마와 남색 및 청록 아이콘.
+- Steps: 전환 후 화면을 캡처하고 탭 및 좁은 창의 글자와 배경 대비를 확인한다.
+- Expected result: 주요 조작과 문구를 읽을 수 있고 테마 선택기가 창 상단에 유지된다.
+
+- Frozen validation: 새 Windows EXE를 Python 경로 없이 다른 작업 폴더에서 두 번 실행했다. 각각 light와 dark 저장값 복원, 세 탭, 런타임 아이콘, 포함 지식 자료, STT 미적재를 확인하고 두 화면을 검토했다. EXE의 RT ICON 7개가 소스 ICO의 PNG 데이터와 바이트 단위로 일치했다. 실제 작업 표시줄 아이콘의 육안 검사는 포함하지 않는다.

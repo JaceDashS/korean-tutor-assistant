@@ -175,37 +175,17 @@ def main(argv: list[str] | None = None) -> int:
     from .ui.overlay import OverlayWindow
 
     app = QApplication(sys.argv[:1])
-    from PySide6.QtGui import QPalette, QColor
-    app.setStyle("Fusion")
-    palette = QPalette()
-    for role, color in ((QPalette.Window, "#f4f7fb"), (QPalette.WindowText, "#243247"),
-                        (QPalette.Base, "#ffffff"), (QPalette.AlternateBase, "#edf2f9"),
-                        (QPalette.Text, "#243247"), (QPalette.Button, "#f5f8fc"),
-                        (QPalette.ButtonText, "#243247"), (QPalette.Highlight, "#245dcc"),
-                        (QPalette.HighlightedText, "#ffffff"), (QPalette.ToolTipBase, "#ffffff"),
-                        (QPalette.ToolTipText, "#243247")):
-        palette.setColor(role, QColor(color))
-    palette.setColor(QPalette.Disabled, QPalette.Text, QColor("#8792a4"))
-    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#8792a4"))
-    app.setPalette(palette)
-    from PySide6.QtGui import QPalette, QColor
-    app.setStyle("Fusion")
-    palette = QPalette()
-    for role, color in ((QPalette.Window, "#f4f7fb"), (QPalette.WindowText, "#243247"),
-                        (QPalette.Base, "#ffffff"), (QPalette.AlternateBase, "#edf2f9"),
-                        (QPalette.Text, "#243247"), (QPalette.Button, "#f5f8fc"),
-                        (QPalette.ButtonText, "#243247"), (QPalette.Highlight, "#245dcc"),
-                        (QPalette.HighlightedText, "#ffffff"), (QPalette.ToolTipBase, "#ffffff"),
-                        (QPalette.ToolTipText, "#243247")):
-        palette.setColor(role, QColor(color))
-    palette.setColor(QPalette.Disabled, QPalette.Text, QColor("#8792a4"))
-    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#8792a4"))
-    app.setPalette(palette)
+    from .ui.appearance import app_icon
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KoreanTutorAssistant.Desktop")
+    app.setWindowIcon(app_icon())
     settings = PipelineSettings.load()
     controller = Controller(autostart=False)
     controller.configure_pipeline(settings)
     controller.recorder.output_root = user_directory() / "recordings"
     overlay = OverlayWindow()
+    overlay.setWindowIcon(app_icon())
     control = ControlWindow(settings)
     _wire(controller, overlay, control)
     app.aboutToQuit.connect(control.setup.monitor.stop)
@@ -229,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             control.grab().save(str(screenshot))
             result = {"frozen": bool(getattr(sys, "frozen", False)),
                 "tabs": control.tabs.count(), "visible": control.isVisible(),
+                "theme": control.theme, "icon_available": not control.windowIcon().isNull(),
                 "knowledge_bundled": (_knowledge_root() / "pronunciation_rules.json").exists(),
                 "devices": control.setup.devices["me"].count() - 1,
                 "stt_loaded": getattr(controller.stt, "_model", None) is not None,

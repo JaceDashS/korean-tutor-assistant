@@ -39,3 +39,9 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Code: Ollama `prompt_eval_count`, `prompt_eval_duration`
 - Notes: 흔히 prefill이라고 부른다. 첫 출력 지연에는 모델 적재와 요청 처리도 포함될 수 있다.
 - Related: [Model Structure Experiment](design/10-mac-model-lab.md#model-structure-experiment)
+
+
+## Desktop Theme
+- Definition: 컨트롤 창에 적용하는 라이트 또는 다크 색상과 사용자별 저장된 선택. 통화 오버레이의 대비 배경과 구분한다.
+- Code: `THEMES`, `apply_theme`, `load_theme`, `save_theme`
+- Related: [Desktop Appearance](design/40-desktop-workflow.md#desktop-appearance)

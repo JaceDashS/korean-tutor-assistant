@@ -25,7 +25,7 @@ flowchart LR
 - `src/korean_tutor_assistant/ui/setup.py`의 `SetupPanel`은 프리셋, 역할별 설정, 장치 새로고침, 입력 테스트, 모델 준비를 제공한다. `set_settings`, `read_settings`, `refresh_devices`, `set_busy`, `set_locked`, `show_status`는 UI와 컨트롤러 사이의 공개 계약이다.
 - `src/korean_tutor_assistant/ui/control.py`의 `ControlWindow`는 스크롤 가능한 준비, 수업, 개발자 탭을 사용한다. 기존 시뮬레이션·전사·오버레이 조작을 재사용한다.
 - `src/korean_tutor_assistant/app.py`의 `main`은 모델 자동 적재 없이 열고, 사용자 저장 위치와 신호 테스트 상호 배제를 연결한다. `--smoke-test REPORT`는 연결 없이 UI, 장치 열거, 포함 자료, 모델 미적재 상태와 화면을 기록한다.
-- Windows 테마에 따른 대비 차이를 피하도록 Fusion 스타일과 명시적인 밝은 팔레트를 적용한다. `--smoke-audio WAV`는 smoke test에만 추가할 수 있고 로컬 STT 진단 결과를 기록한다.
+- Windows 테마에 따른 대비 차이를 피하도록 Fusion 스타일과 선택한 라이트 또는 다크 팔레트를 적용한다. 테마는 아래 Desktop Appearance 계약을 따른다. `--smoke-audio WAV`는 smoke test에만 추가할 수 있고 로컬 STT 진단 결과를 기록한다.
 
 ## Standalone Build
 
@@ -51,3 +51,26 @@ flowchart LR
 - `audio/live.py`, `audio/recorder.py`, `audio/mic_test.py`는 동일한 오디오 스레드 컨텍스트를 재사용한다. 모니터도 같은 초기화 규칙을 사용한다. Windows 앱 의존성에 sounddevice를 추가하고 배포 파일에 PortAudio를 포함한다.
 - `LiveListener.is_stopping`은 중지 후 남은 캡처·전사 스레드를 확인한다. 정리 중인 엔진을 다른 설정으로 바꾸거나 같은 리스너를 재시작하지 않는다.
 - PortAudio reference: [sounddevice usage](https://github.com/spatialaudio/python-sounddevice/blob/master/doc/usage.rst).
+
+
+## Desktop Appearance
+
+- Input: 창 상단 테마 선택의 light 또는 dark 값과 사용자별 저장된 테마.
+- Output: 즉시 바뀌는 컨트롤 창의 팔레트와 다음 실행에서 복원되는 선택. 최초 실행은 라이트다.
+- Code: `src/korean_tutor_assistant/ui/appearance.py`의 `load_theme`, `save_theme`, `apply_theme`, `app_icon`은 잘못된 저장 값의 라이트 복구, 원자적 저장, Fusion 색상 및 공통 아이콘을 담당한다. `THEMES`는 선택 레이블, `ASSETS`는 패키지 내 아이콘 위치다.
+- Code: `ui/control.py`의 `ControlWindow`는 상단 선택기를 제공한다. 저장 실패 시 기존 선택으로 복구하고 오류를 표시한다. 모델 준비나 연결 설정 저장을 호출하지 않는다.
+- 저장은 기존 사용자 디렉터리의 별도 appearance JSON을 사용한다. 오버레이는 임의의 통화 배경에서 읽기 위한 기존 어두운 scrim을 유지한다.
+- Code: `scripts/generate_app_icon.py`의 `main`은 남색 바탕, 청록 말풍선, 한 글자를 경로로 변환한 SVG와 PNG 및 16부터 256픽셀까지 7종 ICO를 생성한다. `scripts/build_desktop.py`는 같은 ICO를 EXE 리소스와 패키지 자료로 포함한다. `app.py`는 창 아이콘과 Windows 작업 표시줄 식별자를 설정한다. `pyproject.toml`은 패키지 자료를 포함한다.
+- Scenario input: 라이트 앱에서 모델 연결 편집 중 다크 선택.
+- Scenario steps: 선택을 저장하고 즉시 팔레트를 적용한 뒤 앱을 다시 실행한다.
+- Scenario expected result: 다크가 복원되고 모델 연결 편집이나 준비 상태를 테마 전환이 바꾸지 않는다.
+- [Requirements](../specs/40-desktop-workflow.md#desktop-appearance)
+- [Scenarios](../testing/scenarios/40-desktop-workflow.md#appearance-persistence)
+- [Architecture](../architecture/10-overview.md)
+
+```mermaid
+flowchart LR
+ A["Theme selection"] --> B["Save appearance"]
+ B --> C["Apply control palette"]
+ B --> D["Restore on next launch"]
+```

@@ -15,6 +15,8 @@ flowchart LR
  B --> D["Mac local Whisper"]
 ```
 
+테마 계층 `ui/appearance.py`는 컨트롤 창의 팔레트 및 사용자 테마 저장을 담당한다. 모델 파이프라인 설정과 분리되어 있다. 동일한 패키지 아이콘을 런타임과 EXE 빌드에서 사용한다.
+
 ## Example
 - Input: 사용자가 Mac과 설치된 모델 선택
 - Steps: 모델 목록 조회 후 구성 변경과 추론 요청
