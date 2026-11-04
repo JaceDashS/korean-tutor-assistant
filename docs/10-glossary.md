@@ -45,3 +45,8 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Definition: 컨트롤 창에 적용하는 라이트 또는 다크 색상과 사용자별 저장된 선택. 통화 오버레이의 대비 배경과 구분한다.
 - Code: `THEMES`, `apply_theme`, `load_theme`, `save_theme`
 - Related: [Desktop Appearance](design/40-desktop-workflow.md#desktop-appearance)
+
+## Service Shutdown
+- Definition: 정상 앱 종료 시 구성된 원격 컴퓨터의 프로젝트 모델과 서버 프로세스를 함께 종료하는 동작. 모델 파일 삭제나 컴퓨터 종료와 구분한다.
+- Code: `shutdown_host`, `Controller.shutdown`
+- Related: [Service Shutdown](design/50-service-shutdown.md)

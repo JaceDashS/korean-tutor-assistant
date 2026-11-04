@@ -189,7 +189,13 @@ def main(argv: list[str] | None = None) -> int:
     control = ControlWindow(settings)
     _wire(controller, overlay, control)
     app.aboutToQuit.connect(control.setup.monitor.stop)
-    app.aboutToQuit.connect(controller.shutdown)
+    def shutdown():
+        controller.shutdown(stop_servers=not bool(args.smoke_test))
+        if controller.shutdown_errors:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(None, "서버 종료 확인 필요", "일부 서버를 종료하지 못했습니다.\n\n"
+                                + "\n".join(controller.shutdown_errors))
+    app.aboutToQuit.connect(shutdown)
 
     screen = app.primaryScreen().availableGeometry()
     overlay.move(screen.right() - overlay.width() - 40, screen.top() + 60)

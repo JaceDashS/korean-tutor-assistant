@@ -75,6 +75,11 @@ class ControlWindow(QWidget):
     models_apply_requested = Signal(str, str)
     server_selected = Signal(str)
 
+    def closeEvent(self, event) -> None:
+        """Closing the control window also exits the overlay and application."""
+        super().closeEvent(event)
+        QApplication.instance().quit()
+
     def __init__(self, settings=None) -> None:
         super().__init__()
         self.setWindowTitle("한국어 튜터 도우미")

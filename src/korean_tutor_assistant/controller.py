@@ -122,6 +122,9 @@ class Controller(QObject):
         self.judge = None
         self.pipeline_settings = None
         self.pipeline_ready = False
+        self._shutdown_hosts: set[str] = set()
+        self._shutdown_complete = False
+        self.shutdown_errors: list[str] = []
         self.signal_monitor = None
         self.llm = RemoteLlmEngine(client)
         self._llm_pool = QThreadPool(self)
@@ -158,6 +161,8 @@ class Controller(QObject):
         if self._models_busy or self.listener.is_running or self.recorder.is_recording or self._mic_test_task:
             raise ValueError("듣기·녹음·테스트·모델 준비를 중지한 뒤 설정하세요.")
         settings.validate()
+        from .inference.lifecycle import endpoint_hosts
+        shutdown_hosts = endpoint_hosts(settings)
         if self.listener.is_stopping:
             raise ValueError("이전 듣기를 정리하는 중입니다. 잠시 후 설정하세요.")
         if self._tasks:
@@ -178,6 +183,7 @@ class Controller(QObject):
         self.listener.stt = stt
         self.judge = judge
         self.pipeline_settings = settings
+        self._shutdown_hosts.update(shutdown_hosts)
         self.pipeline_ready = False
         self._llm_name = settings.llm.model
         for name, value in (("KTA_MIC_DEVICE", settings.mic_device), ("KTA_LOOPBACK_DEVICE", settings.loopback_device)):
@@ -919,8 +925,11 @@ class Controller(QObject):
     def stop_recording(self) -> None:
         self.recorder.stop()
 
-    def shutdown(self) -> None:
-        """앱 종료 전에 녹음 파일을 닫는다."""
+    def shutdown(self, *, stop_servers: bool = True) -> None:
+        """Close audio and stop all configured Mac model services, recording failures."""
+        if self._shutdown_complete:
+            return
+        self._shutdown_complete = True
         self._invalidate_llm()
         if self.signal_monitor is not None:
             self.signal_monitor.stop()
@@ -929,6 +938,33 @@ class Controller(QObject):
         self.recorder.stop(wait=True)
         self._llm_pool.waitForDone(3000)
         self._stt_pool.waitForDone(3000)
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from .inference.lifecycle import shutdown_host
+        reports = []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {pool.submit(shutdown_host, host): host
+                       for host in self._shutdown_hosts if stop_servers}
+            for future in as_completed(futures):
+                try:
+                    reports.append(future.result())
+                except Exception as exc:
+                    message = f"{futures[future]}: {exc}"
+                    self.shutdown_errors.append(message)
+                    logger.error("Remote shutdown failed: %s", message)
+        if self._shutdown_hosts and stop_servers:
+            import json
+            from .workspace import user_directory
+            try:
+                target = user_directory() / "shutdown.private.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps({"servers": reports, "errors": self.shutdown_errors},
+                                             ensure_ascii=False, indent=2), encoding="utf-8")
+            except OSError:
+                logger.exception("Could not save shutdown report")
+        llm_done = self._llm_pool.waitForDone(5000)
+        stt_done = self._stt_pool.waitForDone(5000)
+        if llm_done and stt_done and not self.listener.is_stopping and hasattr(self.stt, "unload"):
+            self.stt.unload()
         self._tasks.clear()
 
 

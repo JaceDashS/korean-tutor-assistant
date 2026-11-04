@@ -36,6 +36,22 @@ class _FakeLlm:
 
 
 class ControllerFlowTests(unittest.TestCase):
+    def test_shutdown_stops_each_configured_host_once_and_reports_failure(self):
+        controller = self._controller()
+        controller._shutdown_hosts.update({'192.168.0.221', '192.168.0.150'})
+        def stop(host):
+            if host.endswith('221'):
+                raise RuntimeError('connection failed')
+            return {'host': host, 'ok': True}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'KTA_USER_DIR': folder}), \
+                patch('src.korean_tutor_assistant.inference.lifecycle.shutdown_host', side_effect=stop) as shutdown:
+            controller.shutdown()
+            controller.shutdown()
+            self.assertEqual(shutdown.call_count, 2)
+            report = json.loads((Path(folder) / 'shutdown.private.json').read_text(encoding='utf-8'))
+            self.assertEqual(len(report['errors']), 1)
+            self.assertEqual(len(report['servers']), 1)
+
     def test_judge_routes_all_four_outcomes(self) -> None:
         for flags in ((False, False), (True, False), (False, True), (True, True)):
             controller = self._controller()
@@ -70,7 +86,7 @@ class ControllerFlowTests(unittest.TestCase):
         with patch.object(Controller, "_prepare_llm"), patch.object(Controller, "_prepare_stt"):
             controller = Controller()
         controller.llm = _FakeLlm()
-        self.addCleanup(controller.shutdown)
+        self.addCleanup(lambda: controller.shutdown(stop_servers=False))
         return controller
 
     def _offer(self, controller: Controller) -> None:

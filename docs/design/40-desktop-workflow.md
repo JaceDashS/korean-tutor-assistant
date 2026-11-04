@@ -74,3 +74,6 @@ flowchart LR
  B --> C["Apply control palette"]
  B --> D["Restore on next launch"]
 ```
+
+## Service Shutdown
+`Controller.configure_pipeline`은 종료 대상 컴퓨터를 누적하고, `Controller.shutdown`은 정상 종료 시 해당 Mac의 프로젝트 모델과 서버를 종료한다. `ControlWindow.closeEvent`는 오버레이를 포함한 앱 종료를 요청한다. `app.main`은 실패 경고를 표시하며 UI smoke test에서는 원격 종료를 생략한다. [Service Shutdown](50-service-shutdown.md)

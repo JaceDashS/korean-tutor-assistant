@@ -12,6 +12,35 @@ from src.korean_tutor_assistant.inference.judge import JudgeClient
 
 
 class ServerProfileTests(unittest.TestCase):
+    def test_shutdown_uses_verified_ssh_and_rejects_incomplete_stop(self):
+        from src.korean_tutor_assistant.inference.lifecycle import shutdown_host
+        from types import SimpleNamespace
+        completed = SimpleNamespace(returncode=0, stdout='{"ok":true,"remaining":[],"listening":[]}', stderr='')
+        with patch('pathlib.Path.is_file', return_value=True), patch('subprocess.run', return_value=completed) as run:
+            self.assertTrue(shutdown_host('192.168.0.221')['ok'])
+            command = run.call_args.args[0]
+            self.assertIn('StrictHostKeyChecking=yes', command)
+            self.assertIn('BatchMode=yes', command)
+            self.assertIn('llm@192.168.0.221', command)
+            completed.stdout = '{"ok":false,"remaining":[123],"listening":[8765]}'
+            completed.returncode = 1
+            with self.assertRaises(RuntimeError):
+                shutdown_host('192.168.0.221')
+        with self.assertRaises(ValueError):
+            shutdown_host('192.168.0.42')
+
+    def test_remote_shutdown_filters_project_processes(self):
+        from src.korean_tutor_assistant.inference.lifecycle import REMOTE_PROGRAM
+        namespace = {}
+        exec(REMOTE_PROGRAM.split('result = stop()')[0], namespace)
+        managed, runtime, judge = namespace['managed'], namespace['runtime'], namespace['judge']
+        self.assertTrue(managed(runtime + '/ollama/ollama serve'))
+        self.assertTrue(managed(runtime + '/venv/bin/python -m korean_tutor_assistant.inference.server --host 0.0.0.0'))
+        self.assertTrue(managed(judge + '/kev-src-abc/.venv/bin/python -u -m kev.serve --port 18765'))
+        for command in ('/usr/bin/python -m other.server', '/Applications/Ollama.app/ollama serve',
+                        '/bin/zsh -c echo " -m kev.serve "', runtime + '/venv/bin/python unrelated.py'):
+            self.assertFalse(managed(command), command)
+
     def test_judge_four_outcomes_and_malformed_scores(self) -> None:
         client = JudgeClient("http://localhost:18765", "test")
         for a, s, expected in [(0.9, 0.9, (True, True)), (0.9, 0.1, (True, False)),

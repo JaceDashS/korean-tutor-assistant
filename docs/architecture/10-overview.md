@@ -21,3 +21,6 @@ flowchart LR
 - Input: 사용자가 Mac과 설치된 모델 선택
 - Steps: 모델 목록 조회 후 구성 변경과 추론 요청
 - Expected result: 해당 Mac의 응답과 측정값 표시
+
+## Service Shutdown
+정상 종료 시 기존 SSH 연결로 구성된 Mac의 프로젝트 서버와 모델을 종료하고 프로세스 및 포트를 검증한다. 제어 창을 닫으면 오버레이도 종료한다. 서버 재시작은 수동이다. [Service Shutdown](../design/50-service-shutdown.md)

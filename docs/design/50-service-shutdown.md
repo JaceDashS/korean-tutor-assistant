@@ -1,0 +1,29 @@
+# Service Shutdown
+
+## Contract
+- Inputs: Current and previously configured role endpoint hostnames, existing user SSH identities and known hosts.
+- Outputs: Verified shutdown reports or visible errors, and a per user shutdown report.
+- Code: `src/korean_tutor_assistant/inference/lifecycle.py` exposes `MANAGED_HOSTS`, `REMOTE_PROGRAM`, `endpoint_hosts` and `shutdown_host`. `endpoint_hosts` includes disabled judge hosts; `shutdown_host` refuses unknown hosts, uses batch SSH with strict host verification and a 40 second deadline, and checks the returned JSON and exit code.
+- Code: `src/korean_tutor_assistant/controller.py` records hosts during `configure_pipeline`. Idempotent `shutdown(stop_servers=True)` closes audio, waits for workers, calls both hosts concurrently and saves errors. `stop_servers=False` is for offline diagnostics and tests. Local STT unload occurs only after workers and listener stop.
+- Code: `src/korean_tutor_assistant/app.py` shows a warning for shutdown errors and skips remote shutdown for UI smoke diagnostics. `src/korean_tutor_assistant/ui/control.py` uses `ControlWindow.closeEvent` to quit the entire app including the overlay.
+
+## Process Selection
+The remote program enumerates only processes owned by the SSH user. It recognizes the exact project runtime Ollama server, its runners, project virtualenv inference API and Kev servers under the existing judge cache. It captures descendants, sends TERM then KILL after 8 seconds, checks PID command identity before each signal and verifies no selected processes remain. Ports 8765, 18765 and 11434 must be closed. Unknown listeners are reported and never killed. No machine shutdown or global process name matching is used. No HTTP API or credentials are added.
+
+```mermaid
+flowchart LR
+ A["Normal quit"] --> B["Stop audio and wait for work"]
+ B --> C["SSH to configured Macs"]
+ C --> D["Stop verified project services"]
+ D --> E["Check processes and ports"]
+ E --> F["Save report and show failures"]
+```
+
+## Example
+- Input: Existing Main and Node services are active before app startup.
+- Steps: Configure endpoints, close the control window, stop both hosts and verify processes and ports.
+- Expected result: Existing services also stop; the next session requires manual service startup.
+
+- [Specification](../specs/50-service-shutdown.md)
+- [Architecture](../architecture/10-overview.md)
+- [All Scenarios](../testing/scenarios/50-service-shutdown.md)

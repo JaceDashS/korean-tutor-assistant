@@ -57,3 +57,8 @@ Windows에서 프로젝트 가상 환경으로 실행한다.
 
 - [Requirements](../specs/40-desktop-workflow.md)
 - [Design](../design/40-desktop-workflow.md)
+
+## Closing The App
+제어 창을 닫으면 로컬 모델과 구성된 두 Mac의 프로젝트 Ollama, 추론 API, Kev 서버를 종료한다. 기존 사용자 OpenSSH, SSH 키 llm_main 및 llm_node, 검증된 known hosts와 Mac 로컬 Python 런타임이 필요하다. 실패하면 경고가 표시된다. 실행 전부터 켜져 있던 서버도 종료한다. 모델 파일은 보존하며 다음 사용 전 서버를 다시 시작해야 한다. 강제 종료나 네트워크 단절에서는 원격 종료가 보장되지 않는다. [Service Shutdown](../design/50-service-shutdown.md)
+
+예: 서버와 모델이 준비된 앱에서 제어 창을 닫는다. 원격 종료와 검증을 수행하고 앱이 종료된다. 다음에는 [Mac Commands](10-mac-model-lab.md#commands)로 서버를 시작한다.
