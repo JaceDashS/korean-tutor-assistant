@@ -40,9 +40,9 @@ flowchart LR
 - Input: 정확도 우선 프리셋, 로컬 turbo, Main의 Kev, Node의 Qwen.
 - Steps: 입력 테스트로 장치를 확인하고 중지한다. 토큰을 입력하고 저장 및 모델 준비를 누른다. 준비 완료 후 수업 탭에서 듣기를 시작한다.
 - Expected result: 전사는 로컬, 판단은 Main, 생성은 Node에서 실행된다. 판단이 둘 다 필요라고 하면 답변과 제안을 함께 표시한다.
-- [All Scenarios](../testing/scenarios/40-desktop-workflow.md)
-- [Specification](../specs/40-desktop-workflow.md)
-- [Architecture](../architecture/10-overview.md)
+- [All Scenarios](../../testing/test-cases/desktop/40-desktop-workflow.md)
+- [Specification](../../specs/desktop/40-desktop-workflow.md)
+- [Architecture](../../architecture/10-overview.md)
 
 ## Windows Audio Capture
 
@@ -64,9 +64,9 @@ flowchart LR
 - Scenario input: 라이트 앱에서 모델 연결 편집 중 다크 선택.
 - Scenario steps: 선택을 저장하고 즉시 팔레트를 적용한 뒤 앱을 다시 실행한다.
 - Scenario expected result: 다크가 복원되고 모델 연결 편집이나 준비 상태를 테마 전환이 바꾸지 않는다.
-- [Requirements](../specs/40-desktop-workflow.md#desktop-appearance)
-- [Scenarios](../testing/scenarios/40-desktop-workflow.md#appearance-persistence)
-- [Architecture](../architecture/10-overview.md)
+- [Requirements](../../specs/desktop/40-desktop-workflow.md#desktop-appearance)
+- [Scenarios](../../testing/test-cases/desktop/40-desktop-workflow.md#appearance-persistence)
+- [Architecture](../../architecture/10-overview.md)
 
 ```mermaid
 flowchart LR
@@ -76,4 +76,4 @@ flowchart LR
 ```
 
 ## Service Shutdown
-`Controller.configure_pipeline`은 종료 대상 컴퓨터를 누적하고, `Controller.shutdown`은 정상 종료 시 해당 Mac의 프로젝트 모델과 서버를 종료한다. `ControlWindow.closeEvent`는 오버레이를 포함한 앱 종료를 요청한다. `app.main`은 실패 경고를 표시하며 UI smoke test에서는 원격 종료를 생략한다. [Service Shutdown](50-service-shutdown.md)
+`Controller.configure_pipeline`은 종료 대상 컴퓨터를 누적하고, `Controller.shutdown`은 정상 종료 시 해당 Mac의 프로젝트 모델과 서버를 종료한다. `ControlWindow.closeEvent`는 오버레이를 포함한 앱 종료를 요청한다. `app.main`은 실패 경고를 표시하며 UI smoke test에서는 원격 종료를 생략한다. [Service Shutdown](../inference/50-service-shutdown.md)

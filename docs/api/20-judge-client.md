@@ -18,4 +18,4 @@
 - Steps: System One 호출 후 answer 0.8, suggest 0.7 수신.
 - Expected result: 두 임계값을 모두 넘으므로 답변과 제안을 생성한다.
 
-- [Design](../design/40-desktop-workflow.md)
+- [Design](../design/desktop/40-desktop-workflow.md)

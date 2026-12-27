@@ -9,4 +9,4 @@ The app stops audio and waits for active work, stops remote services in parallel
 - Steps: Close control window, finish audio, stop project services, verify ports, release local model.
 - Expected result: Both remote service stacks are stopped and the app exits; model files remain.
 
-- [Design](../design/50-service-shutdown.md)
+- [Design](../../design/inference/50-service-shutdown.md)

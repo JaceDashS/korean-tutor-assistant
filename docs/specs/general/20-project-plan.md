@@ -8,15 +8,15 @@
 
 ## Current Deployment
 
-현재 독립 실행 앱의 역할별 연결과 프리셋은 [Desktop Workflow](40-desktop-workflow.md)가 우선한다. 아래 초기 단일 서버 가정은 확장되었다.
+현재 독립 실행 앱의 역할별 연결과 프리셋은 [Desktop Workflow](../desktop/40-desktop-workflow.md)가 우선한다. 아래 초기 단일 서버 가정은 확장되었다.
 
 - 앱 PC: PySide6 화면, 마이크·루프백 캡처와 녹음, 대화 상태와 선택 판정.
 - AI PC: 인증된 HTTP API, Qwen/Ollama, Whisper, 공식 지식 검색.
 - 앱은 로컬 또는 원격 STT, 별도 Kev 판단 서버, 원격 생성 서버를 각각 지정한다.
-- 설치와 실행: [LAN 배포 문서](../guides/20-lan-deployment.md).
+- 설치와 실행: [LAN 배포 문서](../../guides/20-lan-deployment.md).
 - 아래 초기 단계별 계획의 로컬 모델 실행은 AI PC를 가정했다. 현재 앱의 로컬 STT는 앱 PC에서 실행한다.
 - 서버 단독 기본값: Mac 통합 메모리 16GB 가이드, Qwen 3B + Whisper small, 맥락 2048. 앱 기본 프리셋은 turbo, Kev 4B, Qwen 3.5 9B다.
-- macOS/Windows 실행 경로와 앱 화면의 모델 선택, 여러 AI 서버 간 전환([AI Server Selection](40-desktop-workflow.md))을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
+- macOS/Windows 실행 경로와 앱 화면의 모델 선택, 여러 AI 서버 간 전환([AI Server Selection](../desktop/40-desktop-workflow.md))을 지원한다. 실제 Mac 권한·오디오·지연시간 검증은 남아 있다.
 - Windows 독립 실행은 scripts/build_desktop.py, 공용 wheel과 설치 ZIP은 scripts/build_distribution.py로 생성한다.
 - TODO: 실제 수업 사이트 경합 검증과 증분 음성 스트리밍. 실시간 듣기의 루프백 발화 단위 전사는 구현되어 있다.
 
@@ -345,7 +345,7 @@ LID가 언어를 먼저 확정하지만, **패턴은 ko/ja/en 세 세트를 모�
 
 - **기본 모델은 `qwen2.5:3b-instruct-q4_K_M`** (~2.2GB)로 둔다. 온라인 강의와 STT를 함께 사용하는 환경에서 VRAM 여유를 우선한다.
 - `qwen2.5:7b-instruct-q4_K_M`은 품질·지연시간 비교용 이전 기준으로만 남긴다.
-- `exaone3.5:7.8b` 비교는 보류한다. 현재 Mac 비교 대상은 Qwen 3.5 4B와 9B, Qwen 3 8B, Qwen 3.6 35B이며 [실측 기록](../benchmarks/10-mac-model-lab.md)을 따른다.
+- `exaone3.5:7.8b` 비교는 보류한다. 현재 Mac 비교 대상은 Qwen 3.5 4B와 9B, Qwen 3 8B, Qwen 3.6 35B이며 [실측 기록](../../benchmarks/10-mac-model-lab.md)을 따른다.
 - **답변은 턴마다 무상태(stateless)** — 이전 대화를 프롬프트에 넣지 않는다.
   → 컨텍스트가 부풀지 않아 **첫 토큰 지연이 일정하게 유지되고** VRAM도 안정적.
 - **답변 언어는 항상 한국어** (입력이 ja/en이어도). 감지된 언어는 버리지 않고 프롬프트 힌트로만 사용.
@@ -659,4 +659,4 @@ P4 이후 픽스처가 쌓이면 `pytest`로 묶어 **분류 정확도를 회귀
 - [ ] 모델 비교를 실행할 때 동일한 VRAM 동시 상주 조건으로 지연시간과 품질 측정
 
 ## Model Lab Update
-모델별 비교를 위한 실행 경로는 [Model Lab](../guides/10-mac-model-lab.md)에 있으며 측정 결과는 [벤치마크](../benchmarks/10-mac-model-lab.md)에 기록한다. 과거 모델 비교 보류 설명보다 이 절을 우선한다.
+모델별 비교를 위한 실행 경로는 [Model Lab](../../guides/10-mac-model-lab.md)에 있으며 측정 결과는 [벤치마크](../../benchmarks/10-mac-model-lab.md)에 기록한다. 과거 모델 비교 보류 설명보다 이 절을 우선한다.

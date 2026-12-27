@@ -20,9 +20,9 @@
 - Steps: 입력 테스트 시작을 누르고 말한다.
 - Expected result: 레벨 미터만 반응하며 모델은 적재되지 않고 파일이나 추론 요청도 생성되지 않는다.
 
-- [Design](../design/40-desktop-workflow.md)
-- [Scenarios](../testing/scenarios/40-desktop-workflow.md)
-- [Standalone Guide](../guides/50-standalone-desktop.md)
+- [Design](../../design/desktop/40-desktop-workflow.md)
+- [Scenarios](../../testing/test-cases/desktop/40-desktop-workflow.md)
+- [Standalone Guide](../../guides/50-standalone-desktop.md)
 
 
 ## Desktop Appearance
@@ -34,4 +34,4 @@
 - Example input: 다크 선택 후 앱 종료.
 - Example steps: 같은 사용자 설정 위치에서 앱 재실행.
 - Example expected result: 다크로 열리고 앱 아이콘을 표시한다.
-- [Design](../design/40-desktop-workflow.md#desktop-appearance)
+- [Design](../../design/desktop/40-desktop-workflow.md#desktop-appearance)

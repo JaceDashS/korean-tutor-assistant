@@ -1,0 +1,4 @@
+# Inference Test Cases
+
+- [Mac Model Lab](10-mac-model-lab.md) — Mac 모델 서버 준비와 모델 비교
+- [Service Shutdown](50-service-shutdown.md) — 앱 종료 시 원격 모델과 서버 종료

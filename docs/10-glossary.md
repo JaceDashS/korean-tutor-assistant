@@ -3,7 +3,7 @@
 ## Pipeline Preset
 - Definition: 음성 인식·응답 필요 판단·답변 생성의 모델과 사용 여부를 고르는 실험용 실행 설정. 컴퓨터와 인증 정보는 프리셋 변경 시 유지한다.
 - Code: `PipelineSettings`, `apply_preset`, `SetupPanel`
-- Related: [Desktop Workflow](specs/40-desktop-workflow.md)
+- Related: [Desktop Workflow](specs/desktop/40-desktop-workflow.md)
 
 ## Signal Check
 - Definition: 선택한 입력 장치의 신호 크기를 dBFS와 미터로 확인하는 기능. 전사, 녹음 파일 저장 또는 모델 호출을 하지 않는다.
@@ -23,7 +23,7 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Definition: 앱이 고를 수 있는 AI 서버 하나의 표시 이름, URL, 토큰. 서버 목록 JSON의 `servers` 항목 하나에 해당한다.
 - Code: `ServerProfile`, `load_server_profiles()`, `KTA_AI_SERVERS`
 - Avoid: "호스트"와 섞어 쓰지 않는다. 앱 화면에서는 "서버"라고 부른다.
-- Related: [AI Server Selection](specs/40-desktop-workflow.md)
+- Related: [AI Server Selection](specs/desktop/40-desktop-workflow.md)
 
 ## Runtime
 각 Mac의 로컬 Python 가상환경과 Ollama 실행 파일. 공유 소스와 분리한다.
@@ -32,21 +32,68 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Definition: 모델이 생성 완료 상태에서 출력한 토큰 수를 생성 시간으로 나눈 값.
 - Code: Ollama `eval_count`, `eval_duration`
 - Avoid: 전체 요청 지연과 같은 의미로 사용하지 않는다.
-- Related: [Model Structure Experiment](design/10-mac-model-lab.md#model-structure-experiment)
+- Related: [Model Structure Experiment](design/inference/10-mac-model-lab.md#model-structure-experiment)
 
 ## Prompt Processing
 - Definition: 출력 토큰을 만들기 전에 입력 토큰을 모델이 처리하는 단계.
 - Code: Ollama `prompt_eval_count`, `prompt_eval_duration`
 - Notes: 흔히 prefill이라고 부른다. 첫 출력 지연에는 모델 적재와 요청 처리도 포함될 수 있다.
-- Related: [Model Structure Experiment](design/10-mac-model-lab.md#model-structure-experiment)
-
+- Related: [Model Structure Experiment](design/inference/10-mac-model-lab.md#model-structure-experiment)
 
 ## Desktop Theme
 - Definition: 컨트롤 창에 적용하는 라이트 또는 다크 색상과 사용자별 저장된 선택. 통화 오버레이의 대비 배경과 구분한다.
 - Code: `THEMES`, `apply_theme`, `load_theme`, `save_theme`
-- Related: [Desktop Appearance](design/40-desktop-workflow.md#desktop-appearance)
+- Related: [Desktop Appearance](design/desktop/40-desktop-workflow.md#desktop-appearance)
 
 ## Service Shutdown
 - Definition: 정상 앱 종료 시 구성된 원격 컴퓨터의 프로젝트 모델과 서버 프로세스를 함께 종료하는 동작. 모델 파일 삭제나 컴퓨터 종료와 구분한다.
 - Code: `shutdown_host`, `Controller.shutdown`
-- Related: [Service Shutdown](design/50-service-shutdown.md)
+- Related: [Service Shutdown](design/inference/50-service-shutdown.md)
+
+## App Computer
+- Definition: 화면, 마이크·루프백 캡처, 녹음과 대화 상태를 관리하는 컴퓨터.
+- Code: Controller, RemoteLlmEngine, RemoteSttEngine.
+
+## AI Computer
+- Definition: LAN 요청으로 Qwen·Whisper 추론과 공식 지식 검색을 수행하는 컴퓨터.
+- Code: InferenceService, create_server.
+
+## Inference API
+- Definition: 토큰으로 인증하는 버전 1 HTTP 인터페이스. 최근 대화 맥락은 매 요청에 전달하고 서버에는 세션 상태를 저장하지 않는다.
+- Code: `inference/server.py`의 `Handler`. 경로 목록은 [LAN Deployment](guides/20-lan-deployment.md#api-and-errors)에 있다.
+
+## Partial Transcript
+- Definition: 발화 종료 전 누적한 음성을 전사한 임시 결과. 최종 결과에서 대화 상태를 한 번 갱신한다.
+- Code: MicTestTask, Controller.submit_partial.
+
+## Memory Guide
+- Definition: OS 예약 4GB와 LLM·STT 모델별 추정량을 합친 설정 검증 기준. 전체 메모리에 추가 안전 여유 1GB를 남긴다. 실측 피크나 GPU VRAM을 보장하지 않는다.
+- Code: ServerSettings.estimated_memory, ModelOption.memory_gb.
+
+## Virtual Audio Input
+- Definition: macOS에서 통화 출력음을 입력 장치로 전달하는 별도 오디오 장치. 내 마이크와 다른 입력으로 선택한다.
+- Code: audio.devices.counterpart, KTA_LOOPBACK_DEVICE.
+
+## LLM Request Channel
+- Definition: 앱이 AI 서버에 보내는 LLM 요청의 종류(judge, answer, suggestions, reply). 같은 채널의 새 요청이 오면 이전 결과를 버린다. 질문 답변(answer)은 대기 중인 제안·시뮬레이션 응답을 함께 무효화한다.
+- Code: `LLM_CHANNELS`, `Controller._run_llm(channel=...)`, `Controller._invalidate_llm`.
+- Avoid: "요청 ID"(채널 구분 없는 단일 번호를 뜻하던 이전 방식).
+
+## Keyword Slot
+- Definition: 제안 하나가 담는 짧은 대화 방향(예: "무슨 음식", "다음 계획"). 화면에는 핵심어로 표시하고, 내 발화와는 슬롯의 대조 표현으로 맞춘다.
+- Code: `Suggestion.text`, `Suggestion.intent`, `Suggestion.match_terms`.
+- Avoid: "제안 문장"(초기 설계의 완성 문장형 제안과 구분).
+
+## Live Listening
+- Definition: 상대 입력(루프백·가상 입력)과 내 마이크를 계속 캡처해 발화가 끝날 때마다 전사하는 모드. 컨트롤 창 토글로 켜고 끈다.
+- Code: `LiveListener`, `Controller.start_listening`, `ControlWindow.btn_listen`.
+- Avoid: "마이크 테스트"(개발자 모드의 한 발화 전사와 구분).
+
+## Speech Segmentation
+- Definition: 연속 오디오에서 소리 크기와 적응형 소음 바닥으로 한 발화의 시작과 끝을 찾는 처리. 진행 중에는 최근 구간으로 부분 구간을 만든다.
+- Code: `UtteranceSegmenter`, `Segment`.
+- Avoid: "VAD 모델"(현재는 모델을 쓰지 않는다).
+
+## Transcription Queue
+- Definition: 발화 구간을 STT 워커 하나로 보내는 우선순위 큐. 상대 최종 > 상대 부분 > 내 최종 순이며, 오래된 부분 구간은 새 구간이 대신한다.
+- Code: `TranscriptionQueue`, `job_priority`.

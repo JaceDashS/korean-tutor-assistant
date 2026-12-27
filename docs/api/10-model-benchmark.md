@@ -7,4 +7,4 @@ POST /v1/benchmark는 기존 Bearer 인증을 요구한다. JSON text는 1~16000
 - Steps: 토큰 확인, 모델 잠금, 실제 제안 생성과 측정
 - Expected result: 제안과 측정값 또는 명시적 오류
 
-- [Design](../design/10-mac-model-lab.md)
+- [Design](../design/inference/10-mac-model-lab.md)

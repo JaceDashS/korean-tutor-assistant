@@ -60,7 +60,7 @@ The structure test used `think=false`, temperature 0, seed 42, top-k 1, top-p 1,
 - Expected result: 지연과 출력이 함께 검토되며 첫 출력만으로 2초 목표 통과 판정하지 않음
 
 ## Reproduction
-기존 20개 입력 결과는 [Model Lab Guide](../guides/10-mac-model-lab.md)의 UI 절차를 사용하고 CLI label final로 저장한 각 조합의 최신 완료 실행이다. 모델 구조 실험은 [Design](../design/10-mac-model-lab.md)과 [Scenarios](../testing/scenarios/10-mac-model-lab.md)를 따른다. 원본 측정 JSON은 로컬에 보관한다.
+기존 20개 입력 결과는 [Model Lab Guide](../guides/10-mac-model-lab.md)의 UI 절차를 사용하고 CLI label final로 저장한 각 조합의 최신 완료 실행이다. 모델 구조 실험은 [Design](../design/inference/10-mac-model-lab.md)과 [Scenarios](../testing/test-cases/inference/10-mac-model-lab.md)를 따른다. 원본 측정 JSON은 로컬에 보관한다.
 
 ## Sources
 모델 태그는 [Qwen 3.5 9B](https://ollama.com/library/qwen3.5:9b), [Qwen 3.5 4B](https://ollama.com/library/qwen3.5:4b), [Qwen 3.6 35B](https://ollama.com/library/qwen3.6:35b) 공식 목록에서 확인했다. 활성 파라미터 설명은 [Qwen3.6-35B-A3B model card](https://huggingface.co/Qwen/Qwen3.6-35B-A3B)를 따른다. 위 성능 수치는 이 프로젝트의 실제 실행 결과다.

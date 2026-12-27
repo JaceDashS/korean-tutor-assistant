@@ -16,7 +16,7 @@ bash scripts/run_mac.sh api
 - Steps: setup 스크립트 실행 후 Ollama 시작과 모델 다운로드, API 시작
 - Expected result: 인증된 health 응답
 
-- [Design](../design/10-mac-model-lab.md)
+- [Design](../design/inference/10-mac-model-lab.md)
 
 ## Model Testing
 인증 설정 JSON의 servers 객체는 표시 이름별 url과 token을 갖는다. 토큰은 로그나 화면에 표시하지 않는다. scripts/start_mac.py는 첫 인자로 설정 파일 경로를 받아 해당 Mac의 토큰을 저장하고 API를 시작한다.

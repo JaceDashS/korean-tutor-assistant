@@ -1,6 +1,6 @@
 # Desktop Workflow Scenarios
 
-- [Design](../../design/40-desktop-workflow.md)
+- [Design](../../../design/desktop/40-desktop-workflow.md)
 
 ## Signal Without Inference
 
@@ -35,7 +35,7 @@
 - Input: Python 경로를 제거한 환경, 다른 작업 폴더에서 실행하는 Windows EXE.
 - Steps: `--smoke-test REPORT`로 실행하고 보고서와 화면을 확인한다.
 - Expected result: frozen true, 세 탭 표시, 공식 자료 포함, 모델 미적재. GUI가 오류 없이 종료한다.
-- Validation: [Standalone Guide](../../guides/50-standalone-desktop.md).
+- Validation: [Standalone Guide](../../../guides/50-standalone-desktop.md).
 - Verification: 2026-10-29 Windows 최종 EXE에서 세 탭, 실제 장치 9개, 포함 공식 자료, 시작 시 STT 미적재를 확인했다. 별도 진단의 공개 한국어 음성 8.94초는 CUDA float16으로 전사됐다. Windows UI Automation으로 실제 입력 테스트 시작과 중지 버튼도 확인했다. 원격 Kev와 Qwen이 함께 응답하는 실제 수업 통합 검증은 포함하지 않는다.
 
 ## Native Windows Devices
@@ -59,7 +59,7 @@
 - Steps: 다크 선택, 세 탭과 연결 펼침 확인, 창 종료 후 재생성, 라이트 전환 후 재생성.
 - Expected result: 각 선택이 복원된다. 연결 편집 값과 모델 준비 상태가 전환으로 바뀌지 않는다. 설정 파일이 없거나 잘못된 경우 라이트로 열린다.
 - Test: `tests/test_desktop_ui.py`의 `test_theme_persistence_and_save_failure`.
-- [Design](../../design/40-desktop-workflow.md#desktop-appearance)
+- [Design](../../../design/desktop/40-desktop-workflow.md#desktop-appearance)
 
 ## Appearance Save Failure
 
@@ -73,7 +73,7 @@
 - Input: 패키지의 7종 해상도 ICO와 새 EXE.
 - Steps: 런타임 아이콘을 로드하고 EXE 아이콘 리소스를 검사한다. 라이트와 다크 화면에서 창 아이콘을 확인한다.
 - Expected result: 남색 바탕과 청록 말풍선 및 한 글자가 표시되고 EXE에 아이콘 리소스가 포함된다.
-- Validation: [Standalone Guide](../../guides/50-standalone-desktop.md).
+- Validation: [Standalone Guide](../../../guides/50-standalone-desktop.md).
 
 ## Appearance Verification
 

@@ -8,7 +8,7 @@ Qt 위젯 회귀 검사는 QCoreApplication 검사와 분리된 프로세스에�
 
 Windows 독립 실행은 Python을 PATH에서 제외하고 다른 작업 폴더에서 EXE를 실행한다. 이는 Python 미설치 별도 PC의 설치 검증을 대신한다고 주장하지 않는다. 포함 리소스와 CUDA 실행은 실제 공개 음성 한 건으로 별도 확인한다. 신호 입력은 실제 마이크와 루프백에서 확인하며 저장하거나 전사하지 않는다.
 
-- [Desktop Scenarios](scenarios/40-desktop-workflow.md)
+- [Desktop Scenarios](test-cases/desktop/40-desktop-workflow.md)
 
 ## Example
 - Input: 미설치 모델 선택

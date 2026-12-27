@@ -1,6 +1,6 @@
 # Service Shutdown Scenarios
 
-- [Design](../../design/50-service-shutdown.md)
+- [Design](../../../design/inference/50-service-shutdown.md)
 
 ## Stop Both Hosts
 - Input: Main and Node have project Ollama and inference API processes, with models loaded.

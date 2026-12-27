@@ -24,6 +24,6 @@ flowchart LR
 - Steps: Configure endpoints, close the control window, stop both hosts and verify processes and ports.
 - Expected result: Existing services also stop; the next session requires manual service startup.
 
-- [Specification](../specs/50-service-shutdown.md)
-- [Architecture](../architecture/10-overview.md)
-- [All Scenarios](../testing/scenarios/50-service-shutdown.md)
+- [Specification](../../specs/inference/50-service-shutdown.md)
+- [Architecture](../../architecture/10-overview.md)
+- [All Scenarios](../../testing/test-cases/inference/50-service-shutdown.md)

@@ -1,4 +1,4 @@
-> Archived 2026-10-29: The shared server selector was replaced by independent role settings. Replaced by [Desktop Workflow](../../design/40-desktop-workflow.md).
+> Archived 2026-10-29: The shared server selector was replaced by independent role settings. Replaced by [Desktop Workflow](../../design/desktop/40-desktop-workflow.md).
 
 # AI Server Selection
 

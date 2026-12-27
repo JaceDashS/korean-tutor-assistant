@@ -2,7 +2,7 @@
 
 공유 프로젝트의 scripts/setup_mac.sh와 scripts/run_mac.sh는 각 Mac의 로컬 런타임을 사용한다. 인증된 inference/server.py가 Ollama와 Whisper를 호출한다. Model Lab은 MAIN PC의 루프백 웹 서버에서 설정된 서버만 호출한다.
 
-독립 실행 앱은 음성 인식·판단·생성 연결을 각각 가진다. 기본 STT는 앱 내 로컬 Whisper, 판단은 별도 Kev 서버, 생성은 인증된 추론 API다. 모델은 사용자가 준비를 요청할 때만 적재한다. 신호 미터는 추론 파이프라인과 독립적이다([Desktop Workflow](../design/40-desktop-workflow.md)). 기존 공통 서버 선택 메서드는 호환 API로 유지한다.
+독립 실행 앱은 음성 인식·판단·생성 연결을 각각 가진다. 기본 STT는 앱 내 로컬 Whisper, 판단은 별도 Kev 서버, 생성은 인증된 추론 API다. 모델은 사용자가 준비를 요청할 때만 적재한다. 신호 미터는 추론 파이프라인과 독립적이다([Desktop Workflow](../design/desktop/40-desktop-workflow.md)). 기존 공통 서버 선택 메서드는 호환 API로 유지한다.
 
 ```mermaid
 flowchart LR
@@ -23,4 +23,4 @@ flowchart LR
 - Expected result: 해당 Mac의 응답과 측정값 표시
 
 ## Service Shutdown
-정상 종료 시 기존 SSH 연결로 구성된 Mac의 프로젝트 서버와 모델을 종료하고 프로세스 및 포트를 검증한다. 제어 창을 닫으면 오버레이도 종료한다. 서버 재시작은 수동이다. [Service Shutdown](../design/50-service-shutdown.md)
+정상 종료 시 기존 SSH 연결로 구성된 Mac의 프로젝트 서버와 모델을 종료하고 프로세스 및 포트를 검증한다. 제어 창을 닫으면 오버레이도 종료한다. 서버 재시작은 수동이다. [Service Shutdown](../design/inference/50-service-shutdown.md)
