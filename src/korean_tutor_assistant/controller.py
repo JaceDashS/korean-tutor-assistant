@@ -59,6 +59,14 @@ _LLM_SUPERSEDES = {
 USE_REPORT_SECONDS = 60.0
 
 
+def describe_problem(message: str) -> str:
+    """작업 오류에서 예외 이름을 떼고, 연결 실패면 해결 방법을 덧붙인다."""
+    text = message.removeprefix("InferenceError: ")
+    if "연결/응답 실패" in text:
+        text += " · 서버가 꺼져 있으면 시작 준비에서 ‘Mac 서버 켜고 모델 준비’를 누르세요."
+    return text
+
+
 class _TaskSignals(QObject):
     result = Signal(object)
     error = Signal(str)
@@ -93,6 +101,7 @@ class Controller(QObject):
     recording_error = Signal(str)
     llm_status = Signal(str)
     llm_error = Signal(str)
+    service_problem = Signal(str)              # 수업 화면에 보일 서버 문제, 해결되면 빈 문자열
     stt_status = Signal(str)
     stt_error = Signal(str)
     model_catalog_ready = Signal(object)
@@ -240,6 +249,8 @@ class Controller(QObject):
             self._models_busy = False
             self.pipeline_ready = all(value == "준비 완료" for value in statuses.values())
             self.models_busy.emit(False)
+            if self.pipeline_ready:
+                self.service_problem.emit("")
             self.pipeline_status.emit(statuses)
 
         task.signals.result.connect(finish)
@@ -461,6 +472,7 @@ class Controller(QObject):
         if not self._is_current(request_id):
             return
         self.llm_status.emit(f"{self._llm_name} 사용")
+        self.service_problem.emit("")
         on_success(result)
 
     def _on_llm_error(
@@ -473,14 +485,14 @@ class Controller(QObject):
         if not self._is_current(request_id):
             return
         self.llm_error.emit(message)
+        self.service_problem.emit(describe_problem(message))
         if self.developer_mode:
             self.llm_status.emit("AI 연결 오류 → 개발자 목업")
             logger.warning("development fallback request_id=%s", request_id)
             on_success(fallback())
         else:
-            self.llm_status.emit("AI 서버 연결/추론 오류")
             self.conv.discard()
-            self.suggestions_dropped.emit("AI 서버 연결을 확인하세요.")
+            self.suggestions_dropped.emit("AI 서버 오류 · 제어 창의 수업 탭에서 이유를 확인하세요.")
             self.state_changed.emit(self.conv.state.value)
 
     def set_developer_mode(self, enabled: bool) -> None:

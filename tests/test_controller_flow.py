@@ -11,6 +11,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication
 
 from src.korean_tutor_assistant.controller import Controller
+from src.korean_tutor_assistant.inference.client import InferenceError
 from src.korean_tutor_assistant.models import Suggestion, Utterance
 from src.korean_tutor_assistant.state import State
 
@@ -204,6 +205,26 @@ class ControllerFlowTests(unittest.TestCase):
         controller._on_live_final("them", "지난 주말에 부산에 다녀왔는데 정말 좋았어요")
 
         self.assertEqual(channels, ["suggestions"])
+
+    def test_server_problem_is_explained_until_a_request_succeeds(self) -> None:
+        controller = self._controller()
+        problems: list[str] = []
+        statuses: list[str] = []
+        controller.service_problem.connect(problems.append)
+        controller.llm_error.connect(statuses.append)
+        controller.llm_status.connect(statuses.append)
+
+        def fail() -> str:
+            raise InferenceError("AI 서버 연결/응답 실패: URLError")
+
+        controller._run_llm(fail, lambda: "", lambda _text: None, channel="answer")
+        self._drain(lambda: problems)
+        self.assertTrue(problems[0].startswith("AI 서버 연결/응답 실패"))
+        self.assertIn("Mac 서버 켜고 모델 준비", problems[0])
+        self.assertIn("URLError", statuses[-1])
+        controller._run_llm(lambda: "답변", lambda: "", lambda _text: None, channel="answer")
+        self._drain(lambda: len(problems) == 2)
+        self.assertEqual(problems[1], "")
 
     def test_start_failure_is_shown_only_for_roles_on_that_mac(self) -> None:
         from src.korean_tutor_assistant.workspace import PipelineSettings

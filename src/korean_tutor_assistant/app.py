@@ -92,6 +92,7 @@ def _wire(controller, overlay, control) -> None:
     controller.recording_error.connect(control.set_recording_error)
     controller.llm_status.connect(control.set_llm_status)
     controller.llm_error.connect(control.set_llm_error)
+    controller.service_problem.connect(control.set_service_problem)
     controller.stt_status.connect(control.set_stt_status)
     controller.stt_error.connect(control.set_stt_error)
     controller.model_catalog_ready.connect(control.set_model_catalog)

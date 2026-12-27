@@ -17,6 +17,8 @@ flowchart LR
  D --> E[Answer and suggestions]
 ```
 
+- 요청 실패는 `controller.py`의 `describe_problem`이 설명으로 바꾸고 `service_problem` 신호로 수업 탭의 `ControlWindow.set_service_problem`에 전달한다. 성공한 요청이나 모델 준비는 빈 문자열을 보내 안내를 지운다.
+
 ## Signal Monitor
 
 - Input: 선택한 입력 장치의 48 kHz 오디오 블록.

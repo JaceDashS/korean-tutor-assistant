@@ -9,6 +9,12 @@
 - Expected result: 미터만 반응한다. STT·판단·LLM 호출과 파일 저장이 없고 중지 시 장치를 해제한다.
 - Test: `tests/test_live_listener.py`의 신호 모니터 테스트.
 
+## Server Problem During Lesson
+- Input: 수업 중 Mac 서버가 내려간 상태.
+- Steps: 상대 발화로 요청을 보내고, 서버를 켠 뒤 다시 보낸다.
+- Expected result: 수업 탭에 실패 이유와 서버를 켜는 방법이 나오고, 다음 성공에서 사라진다.
+- Test: `tests/test_controller_flow.py` → `test_server_problem_is_explained_until_a_request_succeeds`; `tests/test_desktop_ui.py`
+
 ## Independent Routing
 
 - Input: 세 역할을 각각 다른 컴퓨터로 설정한 상태와 상대의 한국어 질문.

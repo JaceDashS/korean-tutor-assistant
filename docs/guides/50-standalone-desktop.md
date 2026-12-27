@@ -63,6 +63,6 @@ Windows에서 프로젝트 가상 환경으로 실행한다.
 ## Closing The App
 제어 창을 닫으면 로컬 모델과 구성된 두 Mac의 프로젝트 Ollama, 추론 API, Kev 서버를 종료한다. 기존 사용자 OpenSSH, SSH 키 llm_main 및 llm_node, 검증된 known hosts와 Mac 로컬 Python 런타임이 필요하다. 실패하면 경고가 표시된다. 실행 전부터 켜져 있던 서버도 종료한다. 모델 파일은 보존하며 다음 사용 전 시작 준비의 버튼으로 다시 켠다. Neural Desk 세션 중에는 이미 서버가 정리된 상태이므로 경고 없이 종료한다. 강제 종료나 네트워크 단절에서는 원격 종료가 보장되지 않는다. [Service Shutdown](../design/inference/50-service-shutdown.md)
 
-앱을 열어 둔 채 30분 이상 쓰지 않아도 두 Mac의 서버는 자동으로 내려간다. 이때 수업을 다시 시작하면 AI 서버 연결 확인 안내가 나온다. 시작 준비에서 Mac 서버 켜고 모델 준비를 누른다. Neural Desk 세션 중이면 켤 수 없다고 표시한다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
+앱을 열어 둔 채 30분 이상 쓰지 않아도 두 Mac의 서버는 자동으로 내려간다. 이때 수업을 다시 시작하면 수업 탭에 서버 문제와 해결 방법이 나온다. 시작 준비에서 Mac 서버 켜고 모델 준비를 누른다. Neural Desk 세션 중이면 켤 수 없다고 표시한다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
 
 예: 서버와 모델이 준비된 앱에서 제어 창을 닫는다. 원격 종료와 검증을 수행하고 앱이 종료된다. 다음에는 [Mac Commands](10-mac-model-lab.md#commands)로 서버를 시작한다.

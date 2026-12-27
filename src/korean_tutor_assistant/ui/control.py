@@ -575,6 +575,10 @@ class ControlWindow(QWidget):
         self.lbl_listen.setStyleSheet("font-size: 11px;")
         row_listen.addWidget(self.lbl_listen, 1)
         lay.addLayout(row_listen)
+        self.lbl_problem = QLabel()
+        self.lbl_problem.setWordWrap(True)
+        self.lbl_problem.hide()
+        lay.addWidget(self.lbl_problem)
 
         row3 = QHBoxLayout()
         self.btn_record = QPushButton("대화 녹음 시작")
@@ -653,6 +657,11 @@ class ControlWindow(QWidget):
         self.btn_record.setEnabled(True)
         self.btn_record.setText("대화 녹음 시작")
         self.lbl_recording.setText(f"녹음 실패: {message}")
+
+    def set_service_problem(self, message: str) -> None:
+        """수업 중 서버 문제와 해결 방법을 보여 주고, 해결되면 감춘다."""
+        self.lbl_problem.setText(f"서버 문제: {message}" if message else "")
+        self.lbl_problem.setVisible(bool(message))
 
     def set_llm_status(self, status: str) -> None:
         self._llm_status_text = status
