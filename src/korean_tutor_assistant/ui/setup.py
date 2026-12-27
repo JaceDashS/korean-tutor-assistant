@@ -14,6 +14,7 @@ from ..audio.signal_test import SignalMonitor
 class SetupPanel(QWidget):
     """Edit independent model hosts and verify audio before starting a lesson."""
     apply_requested = Signal(object)
+    start_requested = Signal(object)
 
     def __init__(self, settings: PipelineSettings, parent=None) -> None:
         super().__init__(parent)
@@ -123,12 +124,16 @@ class SetupPanel(QWidget):
         self.btn_apply = QPushButton("설정 저장 및 모델 준비")
         self.btn_apply.setObjectName("primary")
         connection.addWidget(self.btn_apply)
+        self.btn_start_servers = QPushButton("Mac 서버 켜고 모델 준비")
+        self.btn_start_servers.setToolTip("꺼진 Mac 서버를 켠 뒤 모델을 준비합니다. 이미 켜진 서버는 그대로 둡니다.")
+        connection.addWidget(self.btn_start_servers)
         self.connection_status = QLabel("모델 준비 전입니다. 음성 입력 확인은 바로 사용할 수 있습니다.")
         self.connection_status.setWordWrap(True)
         connection.addWidget(self.connection_status)
         root.addWidget(connection_box)
         root.addStretch()
-        self.btn_apply.clicked.connect(self._apply)
+        self.btn_apply.clicked.connect(lambda: self._apply(self.apply_requested))
+        self.btn_start_servers.clicked.connect(lambda: self._apply(self.start_requested))
         self.preset.currentIndexChanged.connect(self._preset_changed)
         self.set_settings(settings)
         self.refresh_devices()
@@ -263,7 +268,8 @@ class SetupPanel(QWidget):
     def _test_running(self, running):
         self.btn_test.setEnabled(True)
         self.btn_test.setText("입력 테스트 중지" if running else "입력 테스트 시작")
-        for widget in [*self.devices.values(), self.test_source, self.btn_devices, self.btn_apply]:
+        for widget in [*self.devices.values(), self.test_source, self.btn_devices, self.btn_apply,
+                       self.btn_start_servers]:
             widget.setEnabled(not running and not self._locked and not self._busy)
         if not running:
             self.meter.setValue(0)
@@ -272,9 +278,9 @@ class SetupPanel(QWidget):
     def _audio_error(self, message):
         self.audio_status.setText(message)
 
-    def _apply(self):
+    def _apply(self, requested):
         try:
-            self.apply_requested.emit(self.read_settings())
+            requested.emit(self.read_settings())
         except ValueError as exc:
             self.connection_status.setText(str(exc))
 
@@ -285,6 +291,11 @@ class SetupPanel(QWidget):
         if busy:
             self.connection_status.setText("모델을 준비하는 중입니다. 첫 실행에는 모델 다운로드로 시간이 걸릴 수 있습니다.")
 
+    def show_starting(self) -> None:
+        """Explain the longer wait while the Mac servers start."""
+        if self._busy:
+            self.connection_status.setText("Mac 서버를 켜고 모델을 준비하는 중입니다. 판단 모델을 적재하느라 몇 분 걸릴 수 있습니다.")
+
     def set_locked(self, locked: bool) -> None:
         """Prevent changes during lesson capture, recording or developer microphone tests."""
         self._locked = locked
@@ -292,7 +303,7 @@ class SetupPanel(QWidget):
 
     def _update_locked(self):
         enabled = not self._locked and not self._busy and not self.monitor.is_running
-        for widget in (self.details, self.preset, self.btn_apply, self.btn_devices, self.test_source, *self.devices.values()):
+        for widget in (self.details, self.preset, self.btn_apply, self.btn_start_servers, self.btn_devices, self.test_source, *self.devices.values()):
             widget.setEnabled(enabled)
         self.btn_test.setEnabled(self.monitor.is_running or (not self._locked and not self._busy))
 

@@ -26,4 +26,4 @@ flowchart LR
 Mac마다 하나의 감시 프로세스가 프로젝트 서버의 마지막 사용 시각을 보고, 30분 이상 쓰지 않으면 모두 내린다. 앱이나 PC의 상태와 무관하게 동작하여 Neural Desk와 Mac을 나눠 쓴다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
 
 ## Service Shutdown
-정상 종료 시 기존 SSH 연결로 구성된 Mac의 프로젝트 서버와 모델을 종료하고 프로세스 및 포트를 검증한다. 제어 창을 닫으면 오버레이도 종료한다. 서버 재시작은 수동이다. [Service Shutdown](../design/inference/50-service-shutdown.md)
+정상 종료 시 기존 SSH 연결로 구성된 Mac의 프로젝트 서버와 모델을 종료하고 프로세스 및 포트를 검증한다. 제어 창을 닫으면 오버레이도 종료한다. 서버는 사용자가 버튼으로 다시 켠다([Server Start](../design/inference/70-server-start.md)). [Service Shutdown](../design/inference/50-service-shutdown.md)

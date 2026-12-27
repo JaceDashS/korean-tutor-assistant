@@ -8,7 +8,7 @@ Windows x64에서 `KoreanTutorAssistant.exe`를 실행한다. Python 설치는 �
 2. 내 마이크와 상대 소리 장치를 고르고 입력 테스트를 시작한다. 말하거나 상대 소리를 재생해 미터를 확인하고 중지한다. 이 단계는 저장과 추론을 하지 않는다.
 3. 모델별 컴퓨터와 연결 설정을 펼친다. 각 역할의 컴퓨터, 주소, 모델과 토큰을 입력한다. STT 주소 `local`은 현재 앱 컴퓨터를 뜻한다. 원격 STT는 `http://주소:8765`와 서버 토큰을 사용한다.
 4. 기존 서버 목록 JSON을 가져오면 이름이 맞는 생성·STT 서버의 주소와 토큰을 채운다. 판단 서버의 인증 토큰은 별도로 입력한다.
-5. 설정 저장 및 모델 준비를 누른다. 각 역할이 준비 완료이면 수업 탭에서 실시간 듣기를 시작한다.
+5. 설정 저장 및 모델 준비를 누른다. Mac 서버가 꺼져 있으면 Mac 서버 켜고 모델 준비를 누른다. 각 역할이 준비 완료이면 수업 탭에서 실시간 듣기를 시작한다.
 
 내 마이크는 실제 마이크, 상대 소리는 수업 앱이 사용하는 출력 장치의 루프백을 고른다. 레벨 미터 반응은 음성 인식 성공을 의미하지 않는다. dBFS는 디지털 신호 크기이며 주변 소음이나 음악도 반응한다.
 
@@ -28,7 +28,7 @@ Mac의 현재 주소는 `src/korean_tutor_assistant/config.py` 한 곳에서 관
 | Judge | LLM-Main 32GB | authenticated Kev at port 18765 | kev-latest alias for Kev 4B |
 | Generation | LLM-Node 16GB | authenticated kta ai at port 8765 | qwen3.5:9b |
 
-판단 서버는 기존 Kev의 `/v1/models`와 `/v1/systemone`을 제공해야 한다. 모델 별칭은 서버의 모델 목록과 일치시킨다. 기존 Mac 추론 서버는 [LAN Deployment](20-lan-deployment.md)를 따른다. 앱이 다른 컴퓨터를 부팅하거나 원격 서버를 자동 설치하지 않는다. 판단 서버가 꺼져 있으면 준비 오류를 표시한다. 판단 모델 없이 프리셋은 서버 한 대를 줄이지만 질문 누락이 더 많았다.
+판단 서버는 기존 Kev의 `/v1/models`와 `/v1/systemone`을 제공해야 한다. 모델 별칭은 서버의 모델 목록과 일치시킨다. 기존 Mac 추론 서버는 [LAN Deployment](20-lan-deployment.md)를 따른다. 앱은 버튼을 누를 때만 두 Mac에 설치된 서버를 켠다. 컴퓨터를 부팅하거나 서버를 설치하지는 않는다. 판단 서버가 꺼져 있으면 준비 오류를 표시한다. 판단 모델 없이 프리셋은 서버 한 대를 줄이지만 질문 누락이 더 많았다.
 
 로컬 Whisper는 NVIDIA CUDA가 있으면 float16, 없으면 CPU int8로 실행한다. CUDA 런타임은 EXE에 포함하지만 NVIDIA 드라이버와 모델 가중치는 포함하지 않는다. 캐시가 없는 모델은 준비 시 인터넷 다운로드가 필요하다. 메모리 부족 시 빠른 반응 프리셋을 선택하고 다시 준비한다.
 
@@ -61,8 +61,8 @@ Windows에서 프로젝트 가상 환경으로 실행한다.
 - [Design](../design/desktop/40-desktop-workflow.md)
 
 ## Closing The App
-제어 창을 닫으면 로컬 모델과 구성된 두 Mac의 프로젝트 Ollama, 추론 API, Kev 서버를 종료한다. 기존 사용자 OpenSSH, SSH 키 llm_main 및 llm_node, 검증된 known hosts와 Mac 로컬 Python 런타임이 필요하다. 실패하면 경고가 표시된다. 실행 전부터 켜져 있던 서버도 종료한다. 모델 파일은 보존하며 다음 사용 전 서버를 다시 시작해야 한다. 강제 종료나 네트워크 단절에서는 원격 종료가 보장되지 않는다. [Service Shutdown](../design/inference/50-service-shutdown.md)
+제어 창을 닫으면 로컬 모델과 구성된 두 Mac의 프로젝트 Ollama, 추론 API, Kev 서버를 종료한다. 기존 사용자 OpenSSH, SSH 키 llm_main 및 llm_node, 검증된 known hosts와 Mac 로컬 Python 런타임이 필요하다. 실패하면 경고가 표시된다. 실행 전부터 켜져 있던 서버도 종료한다. 모델 파일은 보존하며 다음 사용 전 시작 준비의 버튼으로 다시 켠다. Neural Desk 세션 중에는 이미 서버가 정리된 상태이므로 경고 없이 종료한다. 강제 종료나 네트워크 단절에서는 원격 종료가 보장되지 않는다. [Service Shutdown](../design/inference/50-service-shutdown.md)
 
-앱을 열어 둔 채 30분 이상 쓰지 않아도 두 Mac의 서버는 자동으로 내려간다. 이때 수업을 다시 시작하면 AI 서버 연결 확인 안내가 나온다. 서버를 켠 뒤 설정 저장 및 모델 준비를 다시 누른다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
+앱을 열어 둔 채 30분 이상 쓰지 않아도 두 Mac의 서버는 자동으로 내려간다. 이때 수업을 다시 시작하면 AI 서버 연결 확인 안내가 나온다. 시작 준비에서 Mac 서버 켜고 모델 준비를 누른다. Neural Desk 세션 중이면 켤 수 없다고 표시한다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
 
 예: 서버와 모델이 준비된 앱에서 제어 창을 닫는다. 원격 종료와 검증을 수행하고 앱이 종료된다. 다음에는 [Mac Commands](10-mac-model-lab.md#commands)로 서버를 시작한다.

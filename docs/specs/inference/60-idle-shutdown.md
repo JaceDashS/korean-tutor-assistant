@@ -9,13 +9,13 @@
 - 모델 준비와 전환, 생성, 원격 전사, 측정, 판단 요청, 모델 적재와 내려받기를 사용으로 본다. 추론 서버의 상태와 모델 목록 조회는 사용이 아니다.
 - 실시간 듣기에서 발화가 인식되는 동안은 추론 요청이 없어도 수업 중으로 본다. 듣기만 켜 두고 말소리가 없으면 사용이 아니다.
 - 앱이 비정상 종료되거나 PC가 꺼져도 동작한다.
-- 서버를 자동으로 다시 켜지는 않는다. 기본 30분은 `KTA_IDLE_MINUTES`로 바꾸며 0이면 끈다.
+- 서버를 자동으로 다시 켜지는 않는다. 사용자가 [Server Start](70-server-start.md)로 켠다. 기본 30분은 `KTA_IDLE_MINUTES`로 바꾸며 0이면 끈다.
 - 앱 PC의 로컬 Whisper는 Mac 자원을 쓰지 않으므로 대상이 아니다.
 
 ## Example
 - Input: 수업을 마쳤지만 앱을 닫지 않았다. 마지막 요청은 14:00이다.
 - Steps: 각 Mac이 1분마다 마지막 사용 시각을 확인한다.
-- Expected result: 14:30에서 약 1분 안에 두 Mac의 서버가 내려간다. 앱은 열려 있고, 다시 쓰려면 서버를 직접 켠다.
+- Expected result: 14:30에서 약 1분 안에 두 Mac의 서버가 내려간다. 앱은 열려 있고, 다시 쓰려면 버튼으로 서버를 켠다.
 
 - [Design](../../design/inference/60-idle-shutdown.md)
 - [Test Cases](../../testing/test-cases/inference/60-idle-shutdown.md)

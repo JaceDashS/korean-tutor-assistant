@@ -56,6 +56,11 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Avoid: Ollama의 `keep_alive`(모델만 해제하고 서버는 남긴다)와 섞어 쓰지 않는다.
 - Related: [Idle Shutdown](design/inference/60-idle-shutdown.md)
 
+## Server Start
+- Definition: 사용자가 앱의 버튼으로 필요한 Mac 서버를 켜는 동작. 모델 적재만 하는 모델 준비와 구분한다.
+- Code: `start_servers`, `START_TOOLS`
+- Related: [Server Start](design/inference/70-server-start.md)
+
 ## App Computer
 - Definition: 화면, 마이크·루프백 캡처, 녹음과 대화 상태를 관리하는 컴퓨터.
 - Code: Controller, RemoteLlmEngine, RemoteSttEngine.

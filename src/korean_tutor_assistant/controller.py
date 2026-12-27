@@ -8,6 +8,7 @@ import os
 from typing import Any
 import threading
 import time
+from urllib.parse import urlsplit
 import weakref
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
@@ -197,7 +198,7 @@ class Controller(QObject):
         if hasattr(old_stt, "unload"):
             old_stt.unload()
 
-    def prepare_pipeline(self) -> None:
+    def prepare_pipeline(self, *, start_servers: bool = False) -> None:
         """Prepare only the selected engines on a worker and report each role independently."""
         settings = self.pipeline_settings
         if not settings or self._models_busy or self.listener.is_running or self._mic_test_task:
@@ -206,9 +207,14 @@ class Controller(QObject):
         self.models_busy.emit(True)
 
         def operation():
+            from .inference.lifecycle import start_servers as start
+            failures = start(settings) if start_servers else {}
             statuses = {}
             for role in ("llm", "judge", "stt"):
                 try:
+                    host = urlsplit(getattr(settings, role).url).hostname
+                    if host in failures and (role != "judge" or self.judge):
+                        raise RuntimeError(failures[host])
                     if role == "llm":
                         self.ai_client.request("/v1/config", {"llm_model": settings.llm.model})
                         self.llm.warm_up()

@@ -15,3 +15,5 @@ LLM_KEEP_ALIVE = "2m"
 # Mac 두 대의 현재 LAN 주소. 주소가 바뀌면 여기만 고친다.
 LLM_MAIN_HOST = "192.168.0.217"  # Mac mini 32GB
 LLM_NODE_HOST = "192.168.0.194"  # Mac mini 16GB
+# 앱이 판단 서버를 켤 때 쓰는 Kev 모델. 앱 화면의 모델 이름(kev-latest)은 서버가 붙인 별칭이다.
+JUDGE_RUN = "jaredpalmer/kev-4b@v1.0"

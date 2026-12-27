@@ -85,7 +85,18 @@ panel.fields['llm']['computer'].setCurrentText('LLM-Main')
 assert panel.read_settings().llm.token == ''
 assert panel.read_settings().llm.url == 'http://192.168.0.217:8765'
 assert panel.preset.currentData() == 'custom'
+requested = []
+panel.apply_requested.connect(lambda _settings: requested.append('apply'))
+panel.start_requested.connect(lambda _settings: requested.append('start'))
+for role in ('llm', 'judge'):
+    panel.fields[role]['token'].setText('custom-secret')
+panel.btn_start_servers.click()
+panel.btn_apply.click()
+assert requested == ['start', 'apply']
 panel.set_busy(True)
+panel.show_starting()
+assert 'Mac 서버' in panel.connection_status.text()
+assert not panel.btn_start_servers.isEnabled()
 assert not panel.btn_test.isEnabled()
 panel.set_busy(False)
 assert panel.btn_test.isEnabled()

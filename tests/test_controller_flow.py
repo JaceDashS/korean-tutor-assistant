@@ -205,6 +205,30 @@ class ControllerFlowTests(unittest.TestCase):
 
         self.assertEqual(channels, ["suggestions"])
 
+    def test_start_failure_is_shown_only_for_roles_on_that_mac(self) -> None:
+        from src.korean_tutor_assistant.workspace import PipelineSettings
+        controller = self._controller()
+        settings = PipelineSettings()
+        controller.configure_pipeline(settings)
+        prepared: list[str] = []
+        controller.ai_client.request = lambda path, payload=None: prepared.append(path) or {}
+        controller.judge.prepare = lambda: prepared.append("judge")
+        controller.stt.load = lambda: prepared.append("stt")
+        statuses: list[dict] = []
+        controller.pipeline_status.connect(statuses.append)
+        main = settings.judge.url.split("//")[1].split(":")[0]
+        with patch("src.korean_tutor_assistant.inference.lifecycle.start_servers",
+                   return_value={main: "LLM-Main: Neural Desk 세션이 사용 중입니다."}) as start:
+            controller.prepare_pipeline(start_servers=True)
+            self._drain(lambda: statuses)
+            controller.prepare_pipeline()
+            self._drain(lambda: len(statuses) == 2)
+        start.assert_called_once_with(settings)
+        self.assertIn("Neural Desk", statuses[0]["judge"])
+        self.assertEqual((statuses[0]["llm"], statuses[0]["stt"]), ("준비 완료", "준비 완료"))
+        self.assertEqual(statuses[1]["judge"], "준비 완료")
+        self.assertTrue(controller.pipeline_ready)
+
     def test_lesson_speech_reports_use_to_both_macs_at_most_once_a_minute(self) -> None:
         class Server:
             def __init__(self) -> None:

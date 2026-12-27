@@ -103,17 +103,20 @@ def _wire(controller, overlay, control) -> None:
     control.set_servers([profile.name for profile in controller.servers], controller.server_name)
     control.server_selected.connect(controller.select_server)
     controller.server_changed.connect(control.set_server)
-    def apply(settings):
+    def apply(settings, start_servers=False):
         try:
             if control.setup.monitor.is_running:
                 raise ValueError("입력 테스트를 먼저 중지하세요.")
             controller.configure_pipeline(settings)
             settings.save()
             control.setup.set_settings(settings)
-            controller.prepare_pipeline()
+            controller.prepare_pipeline(start_servers=start_servers)
+            if start_servers:
+                control.setup.show_starting()
         except Exception as exc:
             control.setup.connection_status.setText(f"설정을 적용하지 못했습니다: {exc}")
     control.setup.apply_requested.connect(apply)
+    control.setup.start_requested.connect(lambda settings: apply(settings, start_servers=True))
     controller.pipeline_status.connect(control.setup.show_status)
     controller.models_busy.connect(control.setup.set_busy)
     def capture_lock(*_args):
