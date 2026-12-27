@@ -24,7 +24,7 @@
 
 | 영역 | 초기 설계 | 현재 구현 | 비고 |
 |---|---|---|---|
-| 발화 분류 | 휴리스틱 + LLM 1회(분류·정제·매칭 JSON) | 선택한 Kev 판단 또는 기존 규칙, 문자 기반 언어 감지 | LLM 정제 단계 없음. 오분류는 전사 줄 클릭 승격으로 복구 |
+| 발화 분류 | 휴리스틱 + LLM 1회(분류·정제·매칭 JSON) | 선택한 Kev 판단 또는 기존 규칙, 문자 기반 언어 감지 | LLM 정제 단계 없음. 오분류는 전사 줄 더블클릭 승격으로 복구 |
 | 제안 형식 | 상대 언어 문장 3개 + 한국어 뜻 | **짧은 핵심어 슬롯** 3개 (예: "무슨 음식") + 4번 "그 외" | `Suggestion.text`는 핵심어, `intent`는 슬롯 |
 | 부분 전사 미리보기 | 없음 | 모델 없이 규칙으로 슬롯 예측(`suggestions.predict_core_suggestions`) | 현재 여행·일반 슬롯 사전만 있음 |
 | 선택 판정 | 어휘 유사도 → 애매하면 LLM | **어휘 대조만** (`state.explain_match`, 임계 0.45). 미달이면 "그 외" | 판정 근거를 컨트롤 창에 표시 |
@@ -37,7 +37,7 @@
 | STT 전송 | — | **PCM16** base64(float32의 절반). 서버는 float32도 계속 받는다 | `protocol.encode_audio/decode_audio` |
 | 시뮬레이션 | `--simulate` 픽스처 주입 | 컨트롤 창 개발자 모드: 직접 입력 + LLM이 상대 응답 생성 | 회귀 검증은 `tests/`의 unittest |
 | 설정 | `config/default.yaml` + pydantic-settings | `config.py` 기본값 상수 + `KTA_*` 환경 변수 | 서버 설정은 `inference.settings.ServerSettings` |
-| LLM 요청 정리 | — | 요청 채널(answer/suggestions/reply)별로 오래된 결과를 버린다. 질문 답변은 대기 중인 제안을 무효화하지만 그 반대는 아니다 | `controller._run_llm` |
+| LLM 요청 정리 | — | 요청 채널(judge/answer/suggestions/reply)별로 오래된 결과를 버린다. 질문 답변은 대기 중인 제안을 무효화하지만 그 반대는 아니다 | `controller._run_llm` |
 
 ## Product Definition
 

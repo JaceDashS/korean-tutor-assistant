@@ -20,10 +20,10 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 요청 전송부터 첫 비어 있지 않은 응답 조각까지의 클라이언트 실측 시간. 전체 생성 지연과 구분한다.
 
 ## Server Profile
-- Definition: 앱이 고를 수 있는 AI 서버 하나의 표시 이름, URL, 토큰. 서버 목록 JSON의 `servers` 항목 하나에 해당한다.
+- Definition: AI 서버 하나의 표시 이름, URL, 토큰. 서버 목록 JSON의 `servers` 항목 하나에 해당하며, 앱의 역할별 연결 설정으로 가져온다.
 - Code: `ServerProfile`, `load_server_profiles()`, `KTA_AI_SERVERS`
 - Avoid: "호스트"와 섞어 쓰지 않는다. 앱 화면에서는 "서버"라고 부른다.
-- Related: [AI Server Selection](specs/desktop/40-desktop-workflow.md)
+- Related: [Desktop Workflow](specs/desktop/40-desktop-workflow.md)
 
 ## Runtime
 각 Mac의 로컬 Python 가상환경과 Ollama 실행 파일. 공유 소스와 분리한다.
