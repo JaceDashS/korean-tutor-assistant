@@ -20,6 +20,12 @@
 - Expected result: Unrelated processes are untouched; unknown hosts and remaining listeners produce errors.
 - Test: `tests/test_inference_client.py` process selection and shutdown refusal.
 
+## Changed Mac Address
+- Input: LLM Main moved to a new LAN address and another computer now uses the old one.
+- Steps: Shut down the new address, then the old address.
+- Expected result: The new address is checked against the host key verified earlier. The old address is refused without connecting.
+- Test: `tests/test_inference_client.py` shutdown refusal and host key alias.
+
 ## Report Partial Failure
 - Input: One host reachable and the other unavailable or a service remains listening.
 - Steps: Quit normally, attempt both hosts and collect results.

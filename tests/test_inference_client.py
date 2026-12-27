@@ -17,17 +17,22 @@ class ServerProfileTests(unittest.TestCase):
         from types import SimpleNamespace
         completed = SimpleNamespace(returncode=0, stdout='{"ok":true,"remaining":[],"listening":[]}', stderr='')
         with patch('pathlib.Path.is_file', return_value=True), patch('subprocess.run', return_value=completed) as run:
-            self.assertTrue(shutdown_host('192.168.0.221')['ok'])
+            self.assertTrue(shutdown_host('192.168.0.217')['ok'])
             command = run.call_args.args[0]
             self.assertIn('StrictHostKeyChecking=yes', command)
             self.assertIn('BatchMode=yes', command)
-            self.assertIn('llm@192.168.0.221', command)
+            self.assertIn('llm@192.168.0.217', command)
+            # 새 주소도 처음 검증한 호스트 키로 대조한다.
+            self.assertIn('HostKeyAlias=192.168.0.221', command)
             completed.stdout = '{"ok":false,"remaining":[123],"listening":[8765]}'
             completed.returncode = 1
             with self.assertRaises(RuntimeError):
-                shutdown_host('192.168.0.221')
+                shutdown_host('192.168.0.217')
         with self.assertRaises(ValueError):
             shutdown_host('192.168.0.42')
+        # 예전 Mac 주소는 이제 다른 컴퓨터이므로 접속하지 않는다.
+        with self.assertRaises(ValueError):
+            shutdown_host('192.168.0.221')
 
     def test_remote_shutdown_filters_project_processes(self):
         from src.korean_tutor_assistant.inference.lifecycle import REMOTE_PROGRAM

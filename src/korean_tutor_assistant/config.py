@@ -11,3 +11,7 @@ DEFAULT_STT_MODEL = "small"
 OLLAMA_HOST = "http://127.0.0.1:11434"
 LLM_CONTEXT = 2048
 LLM_KEEP_ALIVE = "2m"
+
+# Mac 두 대의 현재 LAN 주소. 주소가 바뀌면 여기만 고친다.
+LLM_MAIN_HOST = "192.168.0.217"  # Mac mini 32GB
+LLM_NODE_HOST = "192.168.0.194"  # Mac mini 16GB

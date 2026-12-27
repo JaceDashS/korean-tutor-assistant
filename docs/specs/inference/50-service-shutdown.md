@@ -1,6 +1,6 @@
 # Service Shutdown
 
-Closing the control window or normally quitting the app stops models and project servers on all configured remote computers, including servers already running before launch. Previously configured hosts remain included until the app exits. Model files, credentials and host operating systems remain intact. Supported management targets are LLM Main and LLM Node through the existing verified SSH identities. Unsupported hosts must produce an explicit failure.
+Closing the control window or normally quitting the app stops models and project servers on all configured remote computers, including servers already running before launch. Previously configured hosts remain included until the app exits. Model files, credentials and host operating systems remain intact. Supported management targets are LLM Main and LLM Node through the existing verified SSH identities. Unsupported hosts, including former addresses of the Macs, must produce an explicit failure.
 
 The app stops audio and waits for active work, stops remote services in parallel, checks remaining processes and ports, then releases the local Whisper model when idle. Failures are shown and saved. UI smoke tests skip remote shutdown. Force termination and unreachable computers cannot guarantee cleanup. Servers must be started manually before the next model preparation.
 

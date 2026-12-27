@@ -83,7 +83,7 @@ assert panel.preset.currentData() == 'rules'
 assert not panel.read_settings().judge_enabled
 panel.fields['llm']['computer'].setCurrentText('LLM-Main')
 assert panel.read_settings().llm.token == ''
-assert panel.read_settings().llm.url == 'http://192.168.0.221:8765'
+assert panel.read_settings().llm.url == 'http://192.168.0.217:8765'
 assert panel.preset.currentData() == 'custom'
 panel.set_busy(True)
 assert not panel.btn_test.isEnabled()

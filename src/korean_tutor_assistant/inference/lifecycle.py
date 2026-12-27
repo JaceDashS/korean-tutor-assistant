@@ -8,10 +8,13 @@ import shlex
 import subprocess
 from urllib.parse import urlsplit
 
+from ..config import LLM_MAIN_HOST, LLM_NODE_HOST
 
+# 표시 이름, SSH 키 파일, known_hosts에 검증된 호스트 키가 기록된 이름.
+# 주소가 바뀐 뒤에도 처음 검증한 키로 같은 컴퓨터인지 확인한다.
 MANAGED_HOSTS = {
-    "192.168.0.221": ("LLM-Main", "llm_main"),
-    "192.168.0.150": ("LLM-Node", "llm_node"),
+    LLM_MAIN_HOST: ("LLM-Main", "llm_main", "192.168.0.221"),
+    LLM_NODE_HOST: ("LLM-Node", "llm_node", "192.168.0.150"),
 }
 
 # Sent through stdin to the existing Mac-local Python; no shared source or tokens needed.
@@ -96,7 +99,7 @@ def shutdown_host(host: str) -> dict:
     """Stop only recognized project services and verify their processes and ports closed."""
     if host not in MANAGED_HOSTS:
         raise ValueError("종료 관리가 설정되지 않은 서버입니다: " + host)
-    name, key = MANAGED_HOSTS[host]
+    name, key, host_key_alias = MANAGED_HOSTS[host]
     identity = Path.home() / ".ssh" / key
     if not identity.is_file():
         raise RuntimeError(f"{name}: SSH 키를 찾을 수 없습니다.")
@@ -105,6 +108,7 @@ def shutdown_host(host: str) -> dict:
     result = subprocess.run(
         ["ssh", "-T", "-i", str(identity), "-o", "IdentitiesOnly=yes",
          "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+         "-o", "HostKeyAlias=" + host_key_alias,
          "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5",
          "-o", "ServerAliveCountMax=2", "llm@" + host, command],
         input=REMOTE_PROGRAM, capture_output=True, text=True, timeout=40,

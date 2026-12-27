@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from dataclasses import asdict, dataclass, field
 
+from .config import LLM_MAIN_HOST, LLM_NODE_HOST
+
 
 def user_directory() -> Path:
     """Return the writable settings directory without relying on the working directory."""
@@ -29,8 +31,8 @@ class PipelineSettings:
     """Editable STT, judge and generation assignments plus capture device identifiers."""
     preset: str = "quality"
     stt: Endpoint = field(default_factory=lambda: Endpoint("MAIN-PC", "local", model="large-v3-turbo"))
-    judge: Endpoint = field(default_factory=lambda: Endpoint("LLM-Main", "http://192.168.0.221:18765", model="kev-latest"))
-    llm: Endpoint = field(default_factory=lambda: Endpoint("LLM-Node", "http://192.168.0.150:8765", model="qwen3.5:9b"))
+    judge: Endpoint = field(default_factory=lambda: Endpoint("LLM-Main", f"http://{LLM_MAIN_HOST}:18765", model="kev-latest"))
+    llm: Endpoint = field(default_factory=lambda: Endpoint("LLM-Node", f"http://{LLM_NODE_HOST}:8765", model="qwen3.5:9b"))
     judge_enabled: bool = True
     mic_device: str = ""
     loopback_device: str = ""

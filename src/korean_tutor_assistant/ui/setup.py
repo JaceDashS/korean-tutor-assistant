@@ -6,6 +6,7 @@ from copy import deepcopy
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
     QComboBox, QLineEdit, QPushButton, QGroupBox, QCheckBox, QProgressBar, QFileDialog)
+from ..config import LLM_MAIN_HOST, LLM_NODE_HOST
 from ..workspace import PipelineSettings, Endpoint, PRESET_LABELS, apply_preset
 from ..audio.signal_test import SignalMonitor
 
@@ -178,7 +179,7 @@ class SetupPanel(QWidget):
         return settings
 
     def _computer_changed(self, role, name):
-        addresses = {"MAIN-PC": "http://127.0.0.1:8765", "LLM-Main": "http://192.168.0.221:8765", "LLM-Node": "http://192.168.0.150:8765"}
+        addresses = {"MAIN-PC": "http://127.0.0.1:8765", "LLM-Main": f"http://{LLM_MAIN_HOST}:8765", "LLM-Node": f"http://{LLM_NODE_HOST}:8765"}
         if name in addresses:
             url = "local" if role == "stt" and name == "MAIN-PC" else addresses[name]
             if role == "judge":

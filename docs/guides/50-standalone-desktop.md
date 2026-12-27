@@ -20,6 +20,8 @@ Windows x64에서 `KoreanTutorAssistant.exe`를 실행한다. Python 설치는 �
 
 ## Computers
 
+Mac의 현재 주소는 `src/korean_tutor_assistant/config.py` 한 곳에서 관리한다. 주소가 바뀌면 이 값을 고치고, 이미 저장한 앱 설정은 화면에서 컴퓨터를 다시 선택해 갱신한다.
+
 | Role | Initial computer | Connection | Model |
 | --- | --- | --- | --- |
 | STT | MAIN-PC | local | large-v3-turbo |
