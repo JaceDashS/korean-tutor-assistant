@@ -62,6 +62,7 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 | KTA_AI_TOKEN | 양쪽 | 필수, 서버는 16자 이상 |
 | KTA_AI_TIMEOUT | 앱 | 120초 |
 | KTA_OLLAMA_URL | AI | http://127.0.0.1:11434 |
+| KTA_IDLE_MINUTES | AI (Mac) | 30, 0이면 유휴 자동 종료 안 함 |
 | KTA_STT_DEVICE | AI | auto (Mac CPU, Windows 장치 탐지) |
 | KTA_STT_COMPUTE_TYPE | AI | auto (GPU float16, CPU int8) |
 
@@ -81,6 +82,8 @@ CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8�
 | /v1/llm | POST | answer, suggestions, reply |
 | /v1/models | GET | 설치 모델·추천 목록·서버 설정 |
 | /v1/config | POST | LLM/STT 모델 전환 |
+| /v1/activity | POST | 추론 없이 사용 중임을 알림 |
+| /v1/benchmark | POST | [측정 요청](../api/10-model-benchmark.md) |
 | /v1/stt | POST | base64로 인코딩한 little-endian float32 mono 16kHz 음성 전사 |
 
 최대 요청 크기는 3MB, 음성은 최대 30초다. 모델별 잠금으로 중복 적재와 동시 추론을 막고,

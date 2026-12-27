@@ -87,6 +87,10 @@ class InferenceClient:
     def models(self) -> dict:
         return self.request("/v1/models")
 
+    def report_use(self) -> None:
+        """추론 요청 없이 수업이 이어지는 동안 서버가 유휴로 판단되지 않게 한다."""
+        self.request("/v1/activity", {"active": True})
+
     def configure(self, llm_model: str, stt_model: str) -> dict:
         return self.request("/v1/config", {"llm_model": llm_model, "stt_model": stt_model})
 

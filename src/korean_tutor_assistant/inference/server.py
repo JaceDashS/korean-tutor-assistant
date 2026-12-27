@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .protocol import API_VERSION, MAX_BODY_BYTES, SAMPLE_RATE, decode_audio, decode_context, decode_utterance
 
 from ..config import OLLAMA_HOST
+from .idle_watch import mark_use
 from .settings import ServerSettings, LLM_OPTIONS, STT_OPTIONS
 from .ollama_admin import OllamaAdmin
 
@@ -216,9 +217,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return
-        if self.path not in {"/v1/prepare", "/v1/llm", "/v1/stt", "/v1/config", "/v1/benchmark"}:
+        if self.path not in {"/v1/prepare", "/v1/llm", "/v1/stt", "/v1/config", "/v1/benchmark", "/v1/activity"}:
             self._send(404, {"error": "not found"})
             return
+        # 상태 조회(GET)는 사용으로 치지 않는다. 긴 요청은 끝난 시각도 남긴다.
+        mark_use()
         try:
             if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
                 raise ValueError("JSON content type required; transfer encoding unsupported")
@@ -233,7 +236,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("request must be an object")
             service = self.server.service
-            if self.path == "/v1/benchmark":
+            if self.path == "/v1/activity":
+                result = {}
+            elif self.path == "/v1/benchmark":
                 from .benchmark import measure
                 result = measure(service, data.get("text"), data.get("expected_model"))
             elif self.path == "/v1/config":
@@ -250,6 +255,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             logger.error("Inference failed (%s)", type(exc).__name__)
             self._send(503, {"error": "inference unavailable"})
+        finally:
+            mark_use()
 
 
 def create_server(host="127.0.0.1", port=8765, token=None, service=None):

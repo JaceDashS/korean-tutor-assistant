@@ -4,7 +4,7 @@
 
 ## Models
 
-`GET /v1/models`로 제공 모델을 확인한다. 모델 설정은 서버가 받는 모델 ID 또는 별칭이다. 기본 별칭은 `kev-latest`다.
+`GET /v1/models`로 제공 모델을 확인한다. 모델 설정은 서버가 받는 모델 ID 또는 별칭이다. 기본 별칭은 `kev-latest`다. 수업 중에는 `JudgeClient.report_use`가 같은 요청으로 사용 중임을 요청 로그에 남긴다([Idle Shutdown](../design/inference/60-idle-shutdown.md)).
 
 ## Decision
 

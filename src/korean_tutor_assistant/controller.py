@@ -7,6 +7,7 @@ import logging
 import os
 from typing import Any
 import threading
+import time
 import weakref
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
@@ -51,6 +52,10 @@ _LLM_SUPERSEDES = {
     "reply": ("reply",),
     "judge": ("judge", "answer", "suggestions", "reply"),
 }
+
+
+# 수업 중임을 Mac 서버에 알리는 최소 간격(초).
+USE_REPORT_SECONDS = 60.0
 
 
 class _TaskSignals(QObject):
@@ -122,6 +127,7 @@ class Controller(QObject):
         self.judge = None
         self.pipeline_settings = None
         self.pipeline_ready = False
+        self._use_reported: float | None = None
         self._shutdown_hosts: set[str] = set()
         self._shutdown_complete = False
         self.shutdown_errors: list[str] = []
@@ -909,7 +915,27 @@ class Controller(QObject):
     def _on_live_partial(self, source: str, text: str) -> None:
         self.submit_partial(source, text)
 
+    def _report_use(self) -> None:
+        """내 말만 이어져 요청이 가지 않는 Mac도 수업 중에는 내려가지 않게 한다."""
+        now = time.monotonic()
+        if not self.pipeline_ready or (
+                self._use_reported is not None and now - self._use_reported < USE_REPORT_SECONDS):
+            return
+        self._use_reported = now
+        clients = [client for client in (self.ai_client, self.judge) if client is not None]
+
+        def report() -> None:
+            for client in clients:
+                try:
+                    client.report_use()
+                except Exception as exc:
+                    # 실제 요청이 실패하면 화면에 표시되므로 여기서는 기록만 한다.
+                    logger.info("Use report failed: %s", exc)
+
+        threading.Thread(target=report, daemon=True).start()
+
     def _on_live_final(self, source: str, text: str) -> None:
+        self._report_use()
         if source == "them":
             self.submit_partial(source, text, final=True)
         else:

@@ -4,6 +4,8 @@ Closing the control window or normally quitting the app stops models and project
 
 The app stops audio and waits for active work, stops remote services in parallel, checks remaining processes and ports, then releases the local Whisper model when idle. Failures are shown and saved. UI smoke tests skip remote shutdown. Force termination and unreachable computers cannot guarantee cleanup. Servers must be started manually before the next model preparation.
 
+Servers that stay unused while the app is open, or after it crashed, are covered by [Idle Shutdown](60-idle-shutdown.md).
+
 ## Example
 - Input: Main has Kev and an API, Node has Ollama and an API, app has local Whisper.
 - Steps: Close control window, finish audio, stop project services, verify ports, release local model.

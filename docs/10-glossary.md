@@ -50,6 +50,12 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Code: `shutdown_host`, `Controller.shutdown`
 - Related: [Service Shutdown](design/inference/50-service-shutdown.md)
 
+## Idle Shutdown
+- Definition: 한 Mac의 프로젝트 서버를 30분 이상 쓰지 않으면 그 Mac에서 스스로 모두 내리는 동작. 앱을 닫을 때의 Service Shutdown과 구분한다.
+- Code: `IdleWatch`, `mark_use`, `KTA_IDLE_MINUTES`
+- Avoid: Ollama의 `keep_alive`(모델만 해제하고 서버는 남긴다)와 섞어 쓰지 않는다.
+- Related: [Idle Shutdown](design/inference/60-idle-shutdown.md)
+
 ## App Computer
 - Definition: 화면, 마이크·루프백 캡처, 녹음과 대화 상태를 관리하는 컴퓨터.
 - Code: Controller, RemoteLlmEngine, RemoteSttEngine.

@@ -41,6 +41,10 @@ class JudgeClient:
         if self.model not in identifiers:
             raise InferenceError("판단 서버에 선택한 모델이 없습니다. 모델 이름을 확인하세요.")
 
+    def report_use(self) -> None:
+        """Kev에는 사용 알림 경로가 없으므로 요청 로그가 남는 모델 목록을 조회한다."""
+        self._request("/v1/models")
+
     def classify(self, text: str) -> tuple[bool, bool]:
         """Return answer and suggestion flags; malformed scores never become a rule fallback."""
         data = self._request("/v1/systemone", {"state": text, "model": self.model, "questions": QUESTIONS})

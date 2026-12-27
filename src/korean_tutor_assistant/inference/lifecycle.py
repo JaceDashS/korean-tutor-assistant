@@ -17,8 +17,8 @@ MANAGED_HOSTS = {
     LLM_NODE_HOST: ("LLM-Node", "llm_node", "192.168.0.150"),
 }
 
-# Sent through stdin to the existing Mac-local Python; no shared source or tokens needed.
-REMOTE_PROGRAM = r'''
+# 원격 종료와 Mac의 유휴 감시(idle_watch)가 같은 프로세스 선별·종료 코드를 쓴다.
+PROCESS_TOOLS = r'''
 import json
 import os
 from pathlib import Path
@@ -88,7 +88,10 @@ def stop():
                 listening.append(port)
     return {"stopped": len(targets), "remaining": remaining, "listening": listening,
             "ok": not remaining and not listening}
+'''
 
+# Sent through stdin to the existing Mac-local Python; no shared source or tokens needed.
+REMOTE_PROGRAM = PROCESS_TOOLS + r'''
 result = stop()
 print(json.dumps(result))
 raise SystemExit(0 if result["ok"] else 1)

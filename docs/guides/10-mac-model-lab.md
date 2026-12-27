@@ -8,8 +8,14 @@
 bash scripts/setup_mac.sh
 bash scripts/run_mac.sh ollama
 bash scripts/run_mac.sh pull qwen3.5:9b
+bash scripts/run_mac.sh judge jaredpalmer/kev-4b
 bash scripts/run_mac.sh api
 ```
+
+서버마다 터미널 하나를 쓴다. `judge`는 Kev가 설치된 Mac에서만 실행하며 출력은 런타임의 `logs/judge.log`에 쌓인다. scripts/start_mac.py는 API만 켜므로 Ollama와 Kev는 위 명령으로 따로 켠다.
+
+## Idle Shutdown
+서버를 켜면 감시가 함께 시작되어 30분 이상 쓰지 않은 Mac의 서버를 모두 내린다. 기록은 런타임의 `logs/idle-watch.log`에 있다. 시간을 바꾸려면 그 Mac에서 처음 켜는 서버 명령 앞에 `KTA_IDLE_MINUTES=60`을 붙인다. 0이면 자동 종료를 끈다. 내려간 뒤에는 위 명령으로 다시 켠다. Neural Desk 세션 중에는 운영자 SSH가 막히므로 세션이 끝난 뒤 켠다. [Idle Shutdown](../design/inference/60-idle-shutdown.md)
 
 ## Example
 - Input: Python이 없는 Mac

@@ -205,6 +205,29 @@ class ControllerFlowTests(unittest.TestCase):
 
         self.assertEqual(channels, ["suggestions"])
 
+    def test_lesson_speech_reports_use_to_both_macs_at_most_once_a_minute(self) -> None:
+        class Server:
+            def __init__(self) -> None:
+                self.reports = 0
+
+            def report_use(self) -> None:
+                self.reports += 1
+                raise RuntimeError("server is down")
+
+        controller = self._controller()
+        generation, judge = Server(), Server()
+        controller.ai_client, controller.judge = generation, judge
+        controller._on_live_final("me", "준비 전 발화")
+        controller.pipeline_ready = True
+        controller._on_live_final("me", "오늘은 날씨가 좋네요")
+        controller._on_live_final("me", "산책하러 갈까요")
+        self._drain(lambda: judge.reports)
+        self.assertEqual((generation.reports, judge.reports), (1, 1))
+        controller._use_reported -= 61
+        controller._on_live_final("me", "내일은 어때요")
+        self._drain(lambda: judge.reports == 2)
+        self.assertEqual((generation.reports, judge.reports), (2, 2))
+
     def test_listening_is_refused_while_models_switch(self) -> None:
         controller = self._controller()
         controller._models_busy = True
