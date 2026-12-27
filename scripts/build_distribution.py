@@ -34,7 +34,11 @@ def main() -> int:
         shutil.copy2(ROOT / "knowledge_base" / "pronunciation_rules.json", data / "pronunciation_rules.json")
         shutil.copytree(ROOT / "knowledge_base" / "official" / "markdown", data / "official" / "markdown", ignore=ignored)
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        project += '\n[tool.setuptools.package-data]\nkorean_tutor_assistant = ["data/knowledge_base/*.json", "data/knowledge_base/official/markdown/**/*.md"]\n'
+        # 원본의 package-data 목록에 지식 자료를 더한다. 같은 표를 다시 선언하면 TOML 오류가 난다.
+        declared = 'korean_tutor_assistant = ["ui/assets/'
+        if project.count(declared) != 1:
+            raise RuntimeError("package-data in pyproject.toml changed; update build_distribution.py")
+        project = project.replace(declared, 'korean_tutor_assistant = ["data/knowledge_base/*.json", "data/knowledge_base/official/markdown/**/*.md", "ui/assets/')
         (staging / "pyproject.toml").write_text(project, encoding="utf-8")
         wheel_dir = staging / "wheels"
         subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "--wheel-dir", str(wheel_dir), str(staging)], check=True)
