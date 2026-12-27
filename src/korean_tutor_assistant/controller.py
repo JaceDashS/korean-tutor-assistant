@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 import weakref
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QThreadPool, Signal
 
 from . import mock_engine
 from .audio.live import LiveListener
@@ -39,6 +39,7 @@ from .suggestions import (
     partial_matches_final,
     predict_core_suggestions,
 )
+from .tasks import Task
 from .triage import triage
 
 
@@ -65,24 +66,6 @@ def describe_problem(message: str) -> str:
     if "연결/응답 실패" in text:
         text += " · 서버가 꺼져 있으면 시작 준비에서 ‘Mac 서버 켜고 모델 준비’를 누르세요."
     return text
-
-
-class _TaskSignals(QObject):
-    result = Signal(object)
-    error = Signal(str)
-
-
-class _Task(QRunnable):
-    def __init__(self, operation: Callable[[], Any]) -> None:
-        super().__init__()
-        self.operation = operation
-        self.signals = _TaskSignals()
-
-    def run(self) -> None:
-        try:
-            self.signals.result.emit(self.operation())
-        except Exception as exc:
-            self.signals.error.emit(f"{type(exc).__name__}: {exc}")
 
 
 class Controller(QObject):
@@ -145,7 +128,7 @@ class Controller(QObject):
         self.llm = RemoteLlmEngine(client)
         self._llm_pool = QThreadPool(self)
         self._llm_pool.setMaxThreadCount(1)
-        self._tasks: set[_Task] = set()
+        self._tasks: set[Task] = set()
         self._llm_generation = dict.fromkeys(LLM_CHANNELS, 0)
         self._partial_revision = 0
         self._partial_preview_text = ""
@@ -239,13 +222,7 @@ class Controller(QObject):
                     statuses[role] = f"오류 · {exc}"
             return statuses
 
-        task = _Task(operation)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        ref = weakref.ref(task)
-
         def finish(statuses):
-            self._release_task(ref)
             self._models_busy = False
             self.pipeline_ready = all(value == "준비 완료" for value in statuses.values())
             self.models_busy.emit(False)
@@ -253,70 +230,42 @@ class Controller(QObject):
                 self.service_problem.emit("")
             self.pipeline_status.emit(statuses)
 
-        task.signals.result.connect(finish)
-        task.signals.error.connect(lambda message: finish({"llm": message, "judge": message, "stt": message}))
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, operation, finish,
+                         lambda message: finish({"llm": message, "judge": message, "stt": message}))
 
     def _prepare_llm(self) -> None:
         """서버 LLM을 워커에서 한 번 호출해 첫 실제 요청을 빠르게 한다."""
-        task = _Task(lambda: (self.llm.warm_up(), self.ai_client.health())[1])
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def on_ready(_result: Any) -> None:
-            self._release_task(task_ref)
             if isinstance(_result, dict) and "settings" in _result:
                 self._remember_llm(_result["settings"])
                 self.model_settings_ready.emit(_result["settings"])
             self.llm_status.emit(f"서버 {self._llm_name} 준비 완료")
 
         def on_error(message: str) -> None:
-            self._release_task(task_ref)
             self.llm_error.emit(message)
 
-        task.signals.result.connect(on_ready)
-        task.signals.error.connect(on_error)
         self.llm_status.emit(f"AI 서버 · {self._llm_name} 준비 중")
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, lambda: (self.llm.warm_up(), self.ai_client.health())[1], on_ready, on_error)
 
     def _prepare_stt(self) -> None:
         """Whisper 모델을 UI 스레드를 막지 않고 미리 적재한다."""
-        task = _Task(self.stt.load)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def on_ready(_engine: Any) -> None:
-            self._release_task(task_ref)
             self.stt_status.emit("서버 STT 준비 완료")
 
         def on_error(message: str) -> None:
-            self._release_task(task_ref)
             self.stt_error.emit(message)
 
-        task.signals.result.connect(on_ready)
-        task.signals.error.connect(on_error)
         self.stt_status.emit("AI 서버 · Whisper STT 준비 중")
-        self._stt_pool.start(task)
+        self._start_task(self._stt_pool, self.stt.load, on_ready, on_error)
 
     def refresh_models(self) -> None:
-        task = _Task(self.ai_client.models)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def ready(catalog: Any) -> None:
-            self._release_task(task_ref)
             self.model_catalog_ready.emit(catalog)
 
         def error(message: str) -> None:
-            self._release_task(task_ref)
             self.models_error.emit(message)
 
-        task.signals.result.connect(ready)
-        task.signals.error.connect(error)
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, self.ai_client.models, ready, error)
 
     def apply_models(self, llm_model: str, stt_model: str) -> None:
         if self._models_busy or self._mic_test_task is not None or self.listener.is_running:
@@ -332,13 +281,7 @@ class Controller(QObject):
             self.stt.load()
             return self.ai_client.models()
 
-        task = _Task(operation)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def finish() -> None:
-            self._release_task(task_ref)
             self._models_busy = False
             self.models_busy.emit(False)
 
@@ -355,10 +298,8 @@ class Controller(QObject):
             self.models_error.emit(message)
             self.refresh_models()
 
-        task.signals.result.connect(ready)
-        task.signals.error.connect(error)
         self.llm_status.emit("모델 전환 중")
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, operation, ready, error)
 
     def select_server(self, name: str) -> None:
         """설정 파일의 다른 AI 서버로 바꾸고, 그 서버의 모델을 준비한 뒤 목록을 다시 받는다."""
@@ -381,13 +322,7 @@ class Controller(QObject):
             self.stt.load()
             return self.ai_client.models()
 
-        task = _Task(operation)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def finish() -> None:
-            self._release_task(task_ref)
             self._models_busy = False
             self.models_busy.emit(False)
 
@@ -403,10 +338,8 @@ class Controller(QObject):
             finish()
             self.llm_error.emit(f"{profile.name}: {message}")
 
-        task.signals.result.connect(ready)
-        task.signals.error.connect(error)
         self.llm_status.emit(f"{profile.name}로 서버 전환 중")
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, operation, ready, error)
 
     def _remember_llm(self, settings: Any) -> None:
         """상태 문구에 쓸 모델명을 서버가 알려 준 설정에서 가져온다."""
@@ -414,7 +347,27 @@ class Controller(QObject):
         if isinstance(name, str) and name:
             self._llm_name = name
 
-    def _release_task(self, task_ref: weakref.ReferenceType[_Task]) -> None:
+    def _start_task(self, pool: QThreadPool, operation: Callable[[], Any],
+                    on_result: Callable[[Any], None], on_error: Callable[[str], None]) -> None:
+        """작업을 워커에서 실행하고, 끝날 때까지 참조를 유지한 뒤 결과나 오류를 넘긴다."""
+        task = Task(operation)
+        task.setAutoDelete(False)
+        self._tasks.add(task)
+        task_ref = weakref.ref(task)
+
+        def result(value: Any) -> None:
+            self._release_task(task_ref)
+            on_result(value)
+
+        def error(message: str) -> None:
+            self._release_task(task_ref)
+            on_error(message)
+
+        task.signals.result.connect(result)
+        task.signals.error.connect(error)
+        pool.start(task)
+
+    def _release_task(self, task_ref: weakref.ReferenceType[Task]) -> None:
         task = task_ref()
         if task is not None:
             self._tasks.discard(task)
@@ -441,23 +394,14 @@ class Controller(QObject):
             return
         self._invalidate_llm(_LLM_SUPERSEDES[channel])
         request_id = (channel, self._llm_generation[channel])
-        task = _Task(operation)
-        task.setAutoDelete(False)
-        self._tasks.add(task)
-        task_ref = weakref.ref(task)
-
         def on_result(result: Any) -> None:
-            self._release_task(task_ref)
             self._on_llm_result(request_id, result, on_success)
 
         def on_error(message: str) -> None:
-            self._release_task(task_ref)
             self._on_llm_error(request_id, message, fallback, on_success)
 
-        task.signals.result.connect(on_result)
-        task.signals.error.connect(on_error)
         self.llm_status.emit(f"{self._llm_name} 처리 중")
-        self._llm_pool.start(task)
+        self._start_task(self._llm_pool, operation, on_result, on_error)
 
     def _is_current(self, request_id: tuple[str, int]) -> bool:
         channel, generation = request_id
@@ -982,19 +926,9 @@ class Controller(QObject):
         self.recorder.stop(wait=True)
         self._llm_pool.waitForDone(3000)
         self._stt_pool.waitForDone(3000)
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        from .inference.lifecycle import shutdown_host
-        reports = []
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = {pool.submit(shutdown_host, host): host
-                       for host in self._shutdown_hosts if stop_servers}
-            for future in as_completed(futures):
-                try:
-                    reports.append(future.result())
-                except Exception as exc:
-                    message = f"{futures[future]}: {exc}"
-                    self.shutdown_errors.append(message)
-                    logger.error("Remote shutdown failed: %s", message)
+        from .inference.lifecycle import stop_servers as stop
+        reports, errors = stop(self._shutdown_hosts if stop_servers else ())
+        self.shutdown_errors.extend(errors)
         if self._shutdown_hosts and stop_servers:
             import json
             from .workspace import user_directory

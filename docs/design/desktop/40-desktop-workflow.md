@@ -7,6 +7,7 @@
 - Code: `src/korean_tutor_assistant/workspace.py`의 `Endpoint`, `PipelineSettings.validate`, `save`, `load`, `user_directory`, `apply_preset`, `PRESET_LABELS`는 사용자 경로, 검증, 원자적 저장, 초기값과 세 프리셋을 담당한다. 토큰은 객체 문자열 표현에서 제외한다.
 - Code: `src/korean_tutor_assistant/controller.py`의 `Controller.configure_pipeline`, `prepare_pipeline`은 연결 할당과 실제 준비를 분리한다. 생성 서버에는 LLM 모델만, 원격 STT 서버에는 STT 모델만 구성 요청한다. 로컬 STT는 지연 생성한 `FasterWhisperEngine`이다. 준비 실패 시 듣기를 차단하고 역할별 오류를 표시한다.
 - Code: `src/korean_tutor_assistant/inference/judge.py`의 `JudgeClient.prepare`, `classify`, `QUESTIONS`는 Kev의 `/v1/models`, `/v1/systemone`을 사용한다. 기존 영어 지시문과 임계값 answer 0.548, suggest 0.455를 유지한다. 오류를 규칙 판정 성공으로 대체하지 않는다. 개발자 시뮬레이션의 기존 목업 정책만 유지한다.
+- `src/korean_tutor_assistant/tasks.py`의 `Task`와 `Controller._start_task`가 모든 모델 요청을 워커에서 실행하고 결과를 신호로 돌려준다.
 - 판단은 워커에서 실행하고 요청 세대로 오래된 결과를 무효화한다. 둘 다 필요하면 답변과 제안을 별도 생성한다. `ui/overlay.py`의 `show_suggestions(answer_text=...)`가 같은 발화의 답변도 유지한다.
 
 ```mermaid

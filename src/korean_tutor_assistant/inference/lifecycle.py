@@ -1,8 +1,9 @@
 """Start and stop configured Mac model services over the user's verified SSH connections."""
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import logging
 import os
 from pathlib import Path
 import shlex
@@ -10,6 +11,8 @@ import subprocess
 from urllib.parse import urlsplit
 
 from ..config import JUDGE_RUN, LLM_MAIN_HOST, LLM_NODE_HOST
+
+logger = logging.getLogger(__name__)
 
 # 표시 이름, SSH 키 파일, known_hosts에 검증된 호스트 키가 기록된 이름.
 # 주소가 바뀐 뒤에도 처음 검증한 키로 같은 컴퓨터인지 확인한다.
@@ -210,6 +213,20 @@ def shutdown_host(host: str) -> dict:
     if not report.get("ok"):
         raise RuntimeError(f"{name}: 종료되지 않은 프로세스 또는 포트가 있습니다: {report}")
     return {"host": host, "name": name, **report}
+
+
+def stop_servers(hosts) -> tuple[list[dict], list[str]]:
+    """여러 Mac의 서버를 동시에 종료하고 성공 보고와 실패 이유를 나눠 돌려준다."""
+    reports, errors = [], []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {pool.submit(shutdown_host, host): host for host in hosts}
+        for future in as_completed(futures):
+            try:
+                reports.append(future.result())
+            except Exception as exc:
+                errors.append(f"{futures[future]}: {exc}")
+                logger.error("Remote shutdown failed: %s", errors[-1])
+    return reports, errors
 
 
 def start_host(host: str, services: list[str]) -> dict:
