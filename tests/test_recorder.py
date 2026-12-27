@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import time
 import unittest
 import wave
@@ -15,6 +16,9 @@ from src.korean_tutor_assistant.audio.recorder import (
 
 
 class _FakeStream:
+    def __init__(self, recorded: threading.Event) -> None:
+        self.recorded = recorded
+
     def __enter__(self) -> _FakeStream:
         return self
 
@@ -23,14 +27,18 @@ class _FakeStream:
 
     def record(self, numframes: int) -> np.ndarray:
         time.sleep(0.001)
+        self.recorded.set()
         return np.zeros((numframes, 1), dtype=np.float32)
 
 
 class _FakeDevice:
     channels = 1
 
+    def __init__(self) -> None:
+        self.recorded = threading.Event()
+
     def recorder(self, **kwargs: object) -> _FakeStream:
-        return _FakeStream()
+        return _FakeStream(self.recorded)
 
 
 class RecorderTests(unittest.TestCase):
@@ -45,10 +53,8 @@ class RecorderTests(unittest.TestCase):
 
     def test_session_writes_both_tracks_and_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            device_factories = {
-                "them": _FakeDevice,
-                "me": _FakeDevice,
-            }
+            devices = {"them": _FakeDevice(), "me": _FakeDevice()}
+            device_factories = {name: lambda device=device: device for name, device in devices.items()}
             recorder = SessionRecorder(
                 Path(directory),
                 device_factories=device_factories,
@@ -57,7 +63,9 @@ class RecorderTests(unittest.TestCase):
             )
 
             self.assertTrue(recorder.start())
-            time.sleep(0.02)
+            # 첫 실행은 오디오 라이브러리를 불러오느라 늦게 시작하므로 실제 녹음을 기다린다.
+            for device in devices.values():
+                self.assertTrue(device.recorded.wait(5))
             self.assertTrue(recorder.stop(wait=True))
             self.assertFalse(recorder.is_recording)
 

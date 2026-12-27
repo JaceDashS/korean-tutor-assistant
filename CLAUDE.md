@@ -21,7 +21,6 @@ Run from the repository root with the project virtual environment. There is no l
 
 - CI (`.github/workflows/platforms.yml`) runs the tests, both scripts and the distribution build on Windows and macOS. POSIX process tests in `tests/test_idle_watch.py` are skipped on Windows, so CI is where they run.
 - Tests import `src.korean_tutor_assistant`; scripts and the installed app import `korean_tutor_assistant`.
-- `tests.test_recorder` fails when run alone and passes in the full run: its 20 ms recording window is shorter than the first audio import.
 - `app.main --smoke-test REPORT` opens the UI without touching any server. A normal run stops the Mac servers when it exits.
 
 ## Architecture
