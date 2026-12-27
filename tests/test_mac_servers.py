@@ -79,13 +79,15 @@ class RemoteProgramTests(unittest.TestCase):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
-        # 실제 서버처럼 보이는 이름으로 포트를 여는 프로세스를 띄운다.
+        # 실제 서버처럼 보이는 이름의 셸이 포트를 여는 자식을 띄운다. python.org판 macOS Python은
+        # 시작하면서 자기 프로세스 이름을 바꾸므로 Python에 직접 이름을 붙이지 않는다.
         (self.home / "serve.py").write_text(
             "import socket, sys, time\ns = socket.socket()\n"
             "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
             f"s.bind(('127.0.0.1', {self.port}))\ns.listen()\ntime.sleep(60)\n")
+        (self.home / "serve.sh").write_text(f'"{sys.executable}" serve.py &\nwait\n')
         self._launcher(f'cd "$HOME"\nexec -a "$HOME/Library/Application Support/korean-tutor-assistant'
-                       f'/venv/bin/python" "{sys.executable}" serve.py -m korean_tutor_assistant.inference.server --port 1')
+                       '/venv/bin/python" /bin/sh serve.sh -m korean_tutor_assistant.inference.server --port 1')
         self.addCleanup(self._run, lifecycle.REMOTE_PROGRAM)
 
     def _launcher(self, body: str) -> None:
@@ -109,7 +111,7 @@ class RemoteProgramTests(unittest.TestCase):
             pass
         self.assertEqual(self._start(), {"ok": True, "failed": {}, "started": []})
         stopped = self._run(lifecycle.REMOTE_PROGRAM)
-        self.assertEqual((stopped["ok"], stopped["stopped"]), (True, 1))
+        self.assertEqual((stopped["ok"], stopped["stopped"]), (True, 2))
 
     def test_early_exit_reports_the_last_log_line(self) -> None:
         self._launcher("echo first >&2\necho 'api-token: No such file' >&2\nexit 1")
