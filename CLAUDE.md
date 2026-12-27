@@ -38,7 +38,7 @@ Three roles are configured independently (`workspace.PipelineSettings`): speech 
 
 - The Macs are shared with Neural Desk (the `jace-s-platform` repository). A Neural Desk session ends every process of this project on that Mac and blocks operator SSH. Even a short SSH login can mark the Mac as reserved for 60 minutes, so avoid connecting without a reason. Ports 8888 to 8890 belong to Neural Desk.
 - Servers start only on request: the setup tab button (`lifecycle.start_servers`, over SSH) or `scripts/run_mac.sh ollama|judge MODEL|api` on the Mac. They must never keep the SSH connection open, because an open connection keeps the Mac reserved. They run the source from the shared folder. An edit takes effect at the next server start.
-- They stop in two ways that share `PROCESS_TOOLS` in `inference/lifecycle.py`: over SSH when the app exits, and by `inference/idle_watch.py` on the Mac after 30 minutes without use. A new endpoint that uses a model must be a POST, because only POST requests count as use.
+- They stop in two ways that share `PROCESS_TOOLS` in `inference/lifecycle.py`: over SSH when the app exits, and by `inference/idle_watch.py` on the Mac after 60 minutes without use (the same period Neural Desk uses). A new endpoint that uses a model must be a POST, because only POST requests count as use.
 - `PROCESS_TOOLS` and `START_TOOLS` are source text executed on the Mac, so they may use only the standard library.
 - Mac addresses live only in `config.py`. `HostKeyAlias` values in `lifecycle.py` are the addresses where the host keys were first verified; do not update them when an address changes.
 

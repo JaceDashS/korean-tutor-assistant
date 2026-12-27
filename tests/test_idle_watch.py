@@ -30,7 +30,7 @@ class IdleWatchTests(unittest.TestCase):
         self.tools["processes"] = lambda: dict(self.processes)
         self.tools["stop"] = self._stop
         self.judge_used: float | None = None
-        self.watch = IdleWatch(self.runtime, 30 * MINUTE, tools=self.tools,
+        self.watch = IdleWatch(self.runtime, 60 * MINUTE, tools=self.tools,
                                judge_time=lambda _pid: self.judge_used)
         self.start = time.time()
 
@@ -56,16 +56,16 @@ class IdleWatchTests(unittest.TestCase):
         self._api()
         self.assertEqual(self.watch.check(self.start), "busy")
         self._used_at(self.start + 10 * MINUTE)
-        self.assertEqual(self.watch.check(self.start + 39 * MINUTE), "busy")
+        self.assertEqual(self.watch.check(self.start + 69 * MINUTE), "busy")
         self.assertEqual(self.stops, [])
-        self.assertEqual(self.watch.check(self.start + 40 * MINUTE), "stopped")
+        self.assertEqual(self.watch.check(self.start + 70 * MINUTE), "stopped")
         self.assertEqual(self.stops, [True])
 
     def test_old_use_record_does_not_stop_a_new_server(self) -> None:
         self._used_at(self.start - 600 * MINUTE)
         self._api()
         self.assertEqual(self.watch.check(self.start), "busy")
-        self.assertEqual(self.watch.check(self.start + 31 * MINUTE), "stopped")
+        self.assertEqual(self.watch.check(self.start + 61 * MINUTE), "stopped")
 
     def test_judge_use_keeps_every_server_on_the_mac(self) -> None:
         self._api()
@@ -73,8 +73,8 @@ class IdleWatchTests(unittest.TestCase):
         self.judge_used = self.start
         self.watch.check(self.start)
         self.judge_used = self.start + 25 * MINUTE
-        self.assertEqual(self.watch.check(self.start + 45 * MINUTE), "busy")
-        self.assertEqual(self.watch.check(self.start + 55 * MINUTE), "stopped")
+        self.assertEqual(self.watch.check(self.start + 75 * MINUTE), "busy")
+        self.assertEqual(self.watch.check(self.start + 85 * MINUTE), "stopped")
 
     def test_judge_without_a_log_is_never_stopped(self) -> None:
         self._judge()
@@ -89,10 +89,10 @@ class IdleWatchTests(unittest.TestCase):
         self._api()
         self.watch.check(self.start)
         self.processes[30] = (11, self.tools["runtime"] + "/ollama/ollama runner --model x")
-        self.assertEqual(self.watch.check(self.start + 29 * MINUTE), "busy")
-        self.assertEqual(self.watch.check(self.start + 58 * MINUTE), "busy")
+        self.assertEqual(self.watch.check(self.start + 59 * MINUTE), "busy")
+        self.assertEqual(self.watch.check(self.start + 118 * MINUTE), "busy")
         self.processes[40] = (1, self.tools["runtime"] + "/ollama/ollama pull qwen3.5:9b")
-        self.assertEqual(self.watch.check(self.start + 90 * MINUTE), "busy")
+        self.assertEqual(self.watch.check(self.start + 180 * MINUTE), "busy")
 
     def test_unrelated_processes_are_not_watched(self) -> None:
         self.processes[50] = (1, "/Users/remote/venv/bin/python -m mlx_lm.server --port 8889")
@@ -124,6 +124,9 @@ class IdleWatchTests(unittest.TestCase):
         self.assertEqual(log_paths(output), {20: {"/Users/llm/logs/judge.log"}, 21: set()})
 
     def test_idle_limit_is_validated(self) -> None:
+        with patch.dict(os.environ):
+            os.environ.pop("KTA_IDLE_MINUTES", None)
+            self.assertEqual(idle_watch.idle_minutes(), 60.0)
         for value, expected in (("0", 0.0), ("45", 45.0)):
             with patch.dict(os.environ, {"KTA_IDLE_MINUTES": value}):
                 self.assertEqual(idle_watch.idle_minutes(), expected)
@@ -134,7 +137,7 @@ class IdleWatchTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "needs POSIX process tools")
     def test_real_server_process_is_stopped_when_idle(self) -> None:
         with patch.dict(os.environ, {"HOME": str(self.runtime)}):
-            watch = IdleWatch(self.runtime, 30 * MINUTE)
+            watch = IdleWatch(self.runtime, 60 * MINUTE)
             (self.runtime / "serve").write_text("while :; do sleep 1; done\n")
             server = subprocess.Popen([watch.tools["runtime"] + "/ollama/ollama", "serve"],
                                       executable="/bin/sh", cwd=self.runtime)
@@ -142,7 +145,7 @@ class IdleWatchTests(unittest.TestCase):
             time.sleep(0.5)
             self.assertEqual(watch.check(self.start), "busy")
             self.assertIsNone(server.poll())
-            self.assertEqual(watch.check(self.start + 31 * MINUTE), "stopped")
+            self.assertEqual(watch.check(self.start + 61 * MINUTE), "stopped")
             self.assertIsNotNone(server.wait(5))
 
     @unittest.skipUnless(Path("/usr/sbin/lsof").exists(), "needs macOS lsof")

@@ -4,20 +4,20 @@
 
 ## Stop After Idle Period
 - Input: 추론 API를 켠 지 10분 뒤 마지막 요청을 보냈다.
-- Steps: 39분과 40분에 점검한다.
-- Expected result: 39분에는 유지하고 40분에 종료한다.
+- Steps: 69분과 70분에 점검한다.
+- Expected result: 69분에는 유지하고 70분에 종료한다.
 - Test: `tests/test_idle_watch.py` → `test_stops_only_after_the_full_idle_period`; 실제 프로세스는 `test_real_server_process_is_stopped_when_idle`(macOS와 Linux 전용)
 
 ## Old Record With New Server
 - Input: 사용 기록이 10시간 전인 Mac에서 서버를 새로 켰다.
-- Steps: 바로 점검하고 31분 뒤 다시 점검한다.
-- Expected result: 바로는 유지하고, 쓰지 않은 채 31분이 지나면 종료한다.
+- Steps: 바로 점검하고 61분 뒤 다시 점검한다.
+- Expected result: 바로는 유지하고, 쓰지 않은 채 61분이 지나면 종료한다.
 - Test: `tests/test_idle_watch.py` → `test_old_use_record_does_not_stop_a_new_server`
 
 ## Shared Mac Use
 - Input: 같은 Mac에서 Kev만 쓰고 추론 API는 쉬고 있다.
-- Steps: Kev의 마지막 요청에서 20분, 30분 뒤 점검한다.
-- Expected result: 20분에는 둘 다 유지하고 30분에 둘 다 종료한다.
+- Steps: Kev의 마지막 요청에서 50분, 60분 뒤 점검한다.
+- Expected result: 50분에는 둘 다 유지하고 60분에 둘 다 종료한다.
 - Test: `tests/test_idle_watch.py` → `test_judge_use_keeps_every_server_on_the_mac`
 
 ## Unknown Judge Use
@@ -27,7 +27,7 @@
 - Test: `tests/test_idle_watch.py` → `test_judge_without_a_log_is_never_stopped`
 
 ## Model Load And Download
-- Input: 30분보다 오래 걸리는 모델 내려받기 또는 새로 적재된 모델.
+- Input: 60분보다 오래 걸리는 모델 내려받기 또는 새로 적재된 모델.
 - Steps: 추론 요청 없이 점검한다.
 - Expected result: 사용 중으로 보고 유지한다.
 - Test: `tests/test_idle_watch.py` → `test_model_load_and_download_count_as_use`
@@ -55,6 +55,12 @@
 - Steps: 감시가 다음 점검을 한다.
 - Expected result: 감시가 이어서 새 서버를 지켜본다. 서버가 세 번 연속 없을 때만 끝난다.
 - Test: `tests/test_idle_watch.py` → `test_run_ends_only_after_servers_stay_away`
+
+## Default Limit
+- Input: `KTA_IDLE_MINUTES`를 정하지 않은 Mac.
+- Steps: 유휴 시간 설정을 읽는다.
+- Expected result: 60분을 쓴다. 0은 자동 종료를 끄고, 음수나 숫자가 아닌 값은 거부한다.
+- Test: `tests/test_idle_watch.py` → `test_idle_limit_is_validated`
 
 ## Physical Mac Check
 - Input: `KTA_IDLE_MINUTES=2`로 켠 두 Mac의 서버.

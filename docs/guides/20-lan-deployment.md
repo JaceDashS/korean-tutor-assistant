@@ -62,7 +62,7 @@ $env:KTA_AI_TOKEN = '두-컴퓨터에-동일하게-설정할-충분히-긴-임�
 | KTA_AI_TOKEN | 양쪽 | 필수, 서버는 16자 이상 |
 | KTA_AI_TIMEOUT | 앱 | 120초. 역할별 연결 설정을 쓰는 앱은 30초로 고정 |
 | KTA_OLLAMA_URL | AI | http://127.0.0.1:11434 |
-| KTA_IDLE_MINUTES | AI (Mac) | 30, 0이면 유휴 자동 종료 안 함 |
+| KTA_IDLE_MINUTES | AI (Mac) | 60, 0이면 유휴 자동 종료 안 함 |
 | KTA_STT_DEVICE | AI | auto (Mac CPU, Windows 장치 탐지) |
 | KTA_STT_COMPUTE_TYPE | AI | auto (GPU float16, CPU int8) |
 

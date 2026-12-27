@@ -23,7 +23,7 @@ flowchart TD
  A["Server start"] --> B["One watcher per Mac"]
  B --> C{"Project servers running?"}
  C -- "No, 3 checks in a row" --> D["Watcher exits"]
- C -- Yes --> E{"Unused for 30 minutes?"}
+ C -- Yes --> E{"Unused for 60 minutes?"}
  E -- No --> F["Wait 1 minute"]
  F --> C
  E -- Yes --> G["Stop all project servers"]
@@ -32,11 +32,13 @@ flowchart TD
 
 ## Sharing With Neural Desk
 
+기본 시간은 Neural Desk와 같은 60분이다. Neural Desk는 입력이 60분 없으면 유휴로 보고, 운영자의 사용 기록도 60분 유지한다. 그래서 두 앱 모두 1시간 쓰지 않으면 비운다는 규칙으로 설명할 수 있다.
+
 Neural Desk는 세션을 시작할 때 이 프로젝트의 서버와 감시를 포함한 운영자 프로세스를 끝낸다. 감시는 launchd에 등록하지 않으므로 그때 되살아나지 않는다. Neural Desk는 운영자의 SSH 접속이나 CPU 사용을 마지막으로 본 뒤 60분 동안 Mac을 운영자 사용 중으로 표시한다. 그래서 유휴 종료 직후에도 표시가 한동안 남을 수 있다. 감시를 PC의 SSH가 아니라 Mac에서 실행하는 이유도 접속 자체가 사용으로 잡히기 때문이다.
 
 ## Example
 - Input: 추론 API를 14:00까지 쓰고, 같은 Mac의 Kev를 14:10까지 썼다.
-- Steps: 14:30 점검에서 Kev 기준 20분이므로 유지한다. 14:40 점검에서 모두 30분 이상이므로 종료한다.
+- Steps: 15:00 점검에서 Kev 기준 50분이므로 유지한다. 15:10 점검에서 모두 60분 이상이므로 종료한다.
 - Expected result: 두 서버와 Ollama가 함께 내려가고, 감시는 3분 뒤 끝난다.
 
 - [Specification](../../specs/inference/60-idle-shutdown.md)

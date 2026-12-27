@@ -18,7 +18,8 @@ from .lifecycle import PROCESS_TOOLS
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_IDLE_MINUTES = 30.0
+# Neural Desk의 유휴 반납과 운영자 사용 기록도 60분이라 같은 기준을 쓴다.
+DEFAULT_IDLE_MINUTES = 60.0
 CHECK_SECONDS = 60.0
 # 서버가 뜨기 전에 감시가 먼저 시작되므로 몇 번은 빈 상태를 기다린다.
 EMPTY_CHECKS = 3

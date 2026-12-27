@@ -63,7 +63,7 @@ STT를 건너뛰어 선택한 생성 모델을 호출합니다. LAN 연결이나
 
 ## Mac Servers
 
-앱을 닫거나 서버를 30분 이상 쓰지 않으면 Mac의 모델 서버가 내려갑니다. 다시 쓰려면 직접 켭니다.
+앱을 닫거나 서버를 1시간 이상 쓰지 않으면 Mac의 모델 서버가 내려갑니다. 다시 쓰려면 직접 켭니다.
 [Mac 서버 실행과 유휴 종료](docs/guides/10-mac-model-lab.md#idle-shutdown)를 참고하세요.
 
 ## Model Lab
