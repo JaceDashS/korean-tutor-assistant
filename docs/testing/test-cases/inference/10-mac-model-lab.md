@@ -7,6 +7,12 @@
 - Steps: 마운트 확인 후 설치 스크립트 실행
 - Expected result: 각 호스트 로컬 런타임 생성, 공유 Windows 가상환경 보존
 
+## Prepare After Model Unload
+- Input: LLM을 준비한 뒤 Ollama가 `keep_alive`로 모델을 내렸다.
+- Steps: 준비를 다시 요청한다.
+- Expected result: 서버가 모델을 다시 적재한다.
+- Test: `scripts/test_lan_inference.py` → `test_authenticated_health_and_repeated_prepare_reloads_llm`
+
 ## Model Comparison
 - Input: 체크인은 몇 시에 하나요 및 동일 한국어 20개 입력
 - Steps: UI에서 서버와 모델 선택 후 반복 측정

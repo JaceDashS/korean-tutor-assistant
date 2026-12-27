@@ -97,9 +97,12 @@ class InferenceService:
             raise ValueError("invalid engine")
         lock = self.llm_lock if engine == "llm" else self.stt_lock
         with lock:
-            if not self.ready[engine]:
-                self._llm().warm_up() if engine == "llm" else self._stt().load()
-                self.ready[engine] = True
+            if engine == "llm":
+                # Ollama는 keep_alive가 지나면 모델을 내리므로 준비 요청마다 다시 적재를 확인한다.
+                self._llm().warm_up()
+            elif not self.ready[engine]:
+                self._stt().load()
+            self.ready[engine] = True
         return {"ready": engine}
 
     def generate(self, data):

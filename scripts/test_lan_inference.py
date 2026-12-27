@@ -93,12 +93,12 @@ class LanInferenceTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(2)
 
-    def test_authenticated_health_and_idempotent_prepare(self):
+    def test_authenticated_health_and_repeated_prepare_reloads_llm(self):
         self.assertFalse(self.client.health()["ready"]["llm"])
         engine = RemoteLlmEngine(self.client)
         engine.warm_up()
         engine.warm_up()
-        self.assertEqual(self.llm.prepares, 1)
+        self.assertEqual(self.llm.prepares, 2)
         self.assertTrue(self.client.health()["ready"]["llm"])
         with self.assertRaises(InferenceError):
             InferenceClient(self.client.url, "wrong", 2).health()
