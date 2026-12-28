@@ -91,3 +91,17 @@
 - Expected result: 주요 조작과 문구를 읽을 수 있고 테마 선택기가 창 상단에 유지된다.
 
 - Frozen validation: 새 Windows EXE를 Python 경로 없이 다른 작업 폴더에서 두 번 실행했다. 각각 light와 dark 저장값 복원, 세 탭, 런타임 아이콘, 포함 지식 자료, STT 미적재를 확인하고 두 화면을 검토했다. EXE의 RT ICON 7개가 소스 ICO의 PNG 데이터와 바이트 단위로 일치했다. 실제 작업 표시줄 아이콘의 육안 검사는 포함하지 않는다.
+
+## Clicked Example Input
+
+- Input: 예시 목록의 같은 문장을 두 번 누르고, 일본어 분류로 바꿔 다른 문장을 누른다.
+- Steps: 각 클릭에서 보낸 신호와 입력칸 상태를 확인한다.
+- Expected result: 클릭마다 대화를 비우고 상대 발화로 한 번만 보낸다. 분류를 바꾸면 해당 문장만 보인다. 개발자 시뮬레이션을 켠 때만 내 발화 입력칸이 열린다.
+- Test: `tests/test_desktop_ui.py`의 `test_clicked_example_starts_a_new_conversation_every_time`.
+
+## Example Coverage
+
+- Input: `EXAMPLES`의 모든 문장.
+- Steps: 개수, 중복, 분류별 개수와 언어를 확인한다.
+- Expected result: 100개 이상이고 중복이 없다. 분류마다 3개 이상이며 한국어, 일본어, 영어 질문이 모두 있다.
+- Test: `tests/test_presets.py`의 `test_examples_are_plentiful_and_unique`, `test_education_questions_exist_for_each_supported_language`.

@@ -5,7 +5,8 @@ import tempfile
 from pathlib import Path
 from src.korean_tutor_assistant.workspace import PipelineSettings, apply_preset
 
-from src.korean_tutor_assistant.ui.control import PRESETS
+from src.korean_tutor_assistant.examples import CATEGORIES, EXAMPLES
+from src.korean_tutor_assistant.triage import triage
 
 
 class PresetTests(unittest.TestCase):
@@ -38,13 +39,19 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(PipelineSettings.load(path).stt.url, "local")
 
     def test_education_questions_exist_for_each_supported_language(self) -> None:
-        question_tags = {tag for tag, _text in PRESETS if "질문" in tag}
-        self.assertTrue({"ko · 질문", "ja · 질문", "en · 질문"}.issubset(question_tags))
-
-        questions = {text for tag, text in PRESETS if "질문" in tag}
+        questions = {text for _category, text in EXAMPLES if triage(text)[0] == "question"}
+        self.assertEqual({triage(text)[1] for text in questions}, {"ko", "ja", "en"})
         self.assertIn("이 문장에서는 왜 '은'이 아니라 '는'을 써요?", questions)
         self.assertIn("この発音はどう練習すればいいですか？", questions)
         self.assertIn("How should I practice this pronunciation?", questions)
+
+    def test_examples_are_plentiful_and_unique(self) -> None:
+        texts = [text for _category, text in EXAMPLES]
+        self.assertGreaterEqual(len(texts), 100)
+        self.assertEqual(len(texts), len(set(texts)))
+        self.assertEqual([text for text in texts if text != text.strip() or not text], [])
+        for category in CATEGORIES:
+            self.assertGreaterEqual(sum(row.category == category for row in EXAMPLES), 3, category)
 
 
 if __name__ == "__main__":

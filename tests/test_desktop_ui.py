@@ -6,6 +6,12 @@ import unittest
 
 
 class DesktopUiTests(unittest.TestCase):
+    def _run(self, scenario):
+        environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1"}
+        result = subprocess.run([sys.executable, "-c", scenario], env=environment,
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_theme_persistence_and_save_failure(self):
         scenario = '''
 import os
@@ -54,10 +60,44 @@ with tempfile.TemporaryDirectory() as folder:
         preference.write_text(bad, encoding='utf-8')
         assert load_theme() == 'light'
 '''
-        environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
-        result = subprocess.run([sys.executable, "-c", scenario], env=environment,
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self._run(scenario)
+
+    def test_clicked_example_starts_a_new_conversation_every_time(self):
+        self._run('''
+from unittest.mock import patch
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+from korean_tutor_assistant.examples import EXAMPLES
+from korean_tutor_assistant.ui.control import ControlWindow
+from korean_tutor_assistant.workspace import PipelineSettings
+app = QApplication([])
+with patch('korean_tutor_assistant.audio.devices.list_inputs', return_value=[]):
+    window = ControlWindow(PipelineSettings())
+window.tabs.setCurrentIndex(2)
+window.show()
+events = []
+window.reset_requested.connect(lambda: (events.append('reset'), window.reset_simulation()))
+window.submitted.connect(lambda source, text: events.append((source, text)))
+def click(row):
+    item = window.list_examples.item(row)
+    window.list_examples.scrollToItem(item)
+    QTest.mouseClick(window.list_examples.viewport(), Qt.LeftButton,
+                     pos=window.list_examples.visualItemRect(item).center())
+    return item.text()
+assert window.list_examples.count() == len(EXAMPLES)
+first = click(0)
+assert click(0) == first
+assert events == ['reset', ('them', first)] * 2, events
+assert not window.edit_free.isEnabled()
+window.cmb_category.setCurrentIndex(window.cmb_category.findData('일본어'))
+assert 3 <= window.list_examples.count() < len(EXAMPLES)
+window.chk_dev_mode.setChecked(True)
+last = click(window.list_examples.count() - 1)
+assert events[-1] == ('them', last)
+assert window.edit_free.isEnabled()
+window.close()
+''')
 
     def test_preset_customization_and_combined_overlay(self):
         scenario = '''
@@ -110,7 +150,4 @@ assert any(label.text() == '유지해야 하는 답변' for label in overlay.fin
 window.close()
 overlay.close()
 '''
-        environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
-        result = subprocess.run([sys.executable, "-c", scenario], env=environment,
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self._run(scenario)

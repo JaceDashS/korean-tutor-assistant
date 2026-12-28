@@ -30,6 +30,17 @@ flowchart LR
 - `src/korean_tutor_assistant/app.py`의 `main`은 모델 자동 적재 없이 열고, 사용자 저장 위치와 신호 테스트 상호 배제를 연결한다. `--smoke-test REPORT`는 연결 없이 UI, 장치 열거, 포함 자료, 모델 미적재 상태와 화면을 기록한다.
 - Windows 테마에 따른 대비 차이를 피하도록 Fusion 스타일과 선택한 라이트 또는 다크 팔레트를 적용한다. 테마는 아래 Desktop Appearance 계약을 따른다. `--smoke-audio WAV`는 smoke test에만 추가할 수 있고 로컬 STT 진단 결과를 기록한다.
 
+## Example Input
+
+- Input: 개발자 도구 탭의 예시 목록에서 누른 문장.
+- Output: 상대 발화로 처리한 답변과 제안. 실시간 듣기와 같은 `Controller.submit` 경로를 쓴다.
+- Code: `src/korean_tutor_assistant/examples.py`의 `EXAMPLES`, `CATEGORIES`, `Example`은 문법, 발음, 존댓말, 일상 대화, 틀린 문장, 긴 말, 답이 필요 없는 말 등 14개 분류의 문장을 담는다. 문장을 더하려면 이 파일의 분류에 추가한다.
+- Code: `src/korean_tutor_assistant/ui/control.py`의 `ControlWindow._send_example`은 `reset_requested`로 앞 대화를 비운 뒤 `submitted`를 보낸다. 앞 예시의 맥락이 다음 답에 섞이지 않는다.
+- 개발자 시뮬레이션을 켜면 예시가 대화의 첫 발화가 되어 이어서 내 발화를 입력할 수 있다. 끄면 가짜 응답으로 대체하지 않는다.
+- Scenario input: 문법 질문 분류에서 "'은/는'이랑 '이/가'는 뭐가 달라요?"를 누른다.
+- Scenario steps: 대화를 비우고 판단 서버에 보낸 뒤, 질문이면 생성 서버에 답변을 요청한다.
+- Scenario expected result: 오버레이에 답변이 나온다. 같은 문장을 다시 눌러도 처음부터 처리한다.
+
 ## Standalone Build
 
 - `scripts/desktop_entry.py`의 `main`은 창 모드 시작 실패를 대화상자로 알린다.

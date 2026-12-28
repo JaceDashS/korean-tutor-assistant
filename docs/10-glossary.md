@@ -95,6 +95,11 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Code: `Suggestion.text`, `Suggestion.intent`, `Suggestion.match_terms`.
 - Avoid: "제안 문장"(초기 설계의 완성 문장형 제안과 구분).
 
+## Example Input
+- Definition: 상대가 한 말로 처리하는, 눌러서 보내는 예시 문장. 말하거나 듣지 않고 답변과 제안을 시험한다.
+- Code: `EXAMPLES`, `ControlWindow.list_examples`.
+- Avoid: "프리셋"(모델 실행 설정을 뜻한다).
+
 ## Live Listening
 - Definition: 상대 입력(루프백·가상 입력)과 내 마이크를 계속 캡처해 발화가 끝날 때마다 전사하는 모드. 컨트롤 창 토글로 켜고 끈다.
 - Code: `LiveListener`, `Controller.start_listening`, `ControlWindow.btn_listen`.
