@@ -100,6 +100,10 @@ Mac 서버와 모델을 선택하고 동일 입력의 응답과 측정 결과를
 - Code: `EXAMPLES`, `ControlWindow.list_examples`.
 - Avoid: "프리셋"(모델 실행 설정을 뜻한다).
 
+## Response Time
+- Definition: 상대 발화가 텍스트로 들어온 때부터 답이 화면에 나올 때까지의 시간. 음성 인식 시간은 빼고, 판단과 생성, 대기 시간을 나눠 보인다.
+- Code: `ResponseTiming`, `Controller.timing_changed`.
+
 ## Live Listening
 - Definition: 상대 입력(루프백·가상 입력)과 내 마이크를 계속 캡처해 발화가 끝날 때마다 전사하는 모드. 컨트롤 창 토글로 켜고 끈다.
 - Code: `LiveListener`, `Controller.start_listening`, `ControlWindow.btn_listen`.

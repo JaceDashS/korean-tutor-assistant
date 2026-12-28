@@ -29,6 +29,7 @@ from ..examples import CATEGORIES, EXAMPLES
 from ..models import SelectionReport, Utterance
 
 ALL_EXAMPLES = "전체"
+TIMING_IDLE = "예시를 누르면 여기에 걸린 시간이 나옵니다."
 
 
 class ControlWindow(QWidget):
@@ -254,7 +255,7 @@ class ControlWindow(QWidget):
 
     # ── 예시 입력 ────────────────────────────────────────────
     def _build_examples(self) -> QWidget:
-        """누르면 상대가 한 말로 보내는 예시 목록."""
+        """누르면 상대가 한 말로 보내는 예시 목록과 걸린 시간."""
         box = QGroupBox("예시 입력 (누르면 상대가 한 말로 보냄)")
         lay = QVBoxLayout(box)
         row = QHBoxLayout()
@@ -272,7 +273,11 @@ class ControlWindow(QWidget):
         self.list_examples.setMinimumHeight(220)
         self.list_examples.itemClicked.connect(self._send_example)
         lay.addWidget(self.list_examples)
-        hint = QLabel("누를 때마다 새 대화로 시작합니다.")
+        self.lbl_timing = QLabel(TIMING_IDLE)
+        self.lbl_timing.setWordWrap(True)
+        self.lbl_timing.setStyleSheet("font-weight: bold;")
+        lay.addWidget(self.lbl_timing)
+        hint = QLabel("누를 때마다 새 대화로 시작합니다. 시간은 누른 때부터 답이 화면에 나올 때까지입니다.")
         hint.setWordWrap(True)
         hint.setStyleSheet("font-size: 11px;")
         lay.addWidget(hint)
@@ -287,11 +292,14 @@ class ControlWindow(QWidget):
                 self.list_examples.addItem(example.text)
 
     def _send_example(self, item: QListWidgetItem) -> None:
-        """앞 예시가 답에 섞이지 않도록 대화를 비우고 보낸다."""
+        """앞 예시가 답과 시간에 섞이지 않도록 대화를 비우고 보낸다."""
         text = item.text()
         self.reset_requested.emit()
         self._set_started(self._simulation_enabled)
         self.submitted.emit("them", text)
+
+    def set_timing(self, text: str) -> None:
+        self.lbl_timing.setText(text or TIMING_IDLE)
 
     # ── 시뮬레이션 ───────────────────────────────────────────
     def _build_sim(self) -> QWidget:

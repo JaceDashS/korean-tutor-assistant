@@ -161,6 +161,68 @@ class ControllerFlowTests(unittest.TestCase):
             self.app.processEvents()
             time.sleep(0.01)
 
+    def _timed(self, controller: Controller, text: str) -> list[str]:
+        shown: list[str] = []
+        controller.timing_changed.connect(shown.append)
+        controller.submit("them", text)
+        self._drain(lambda: shown and "중…" not in shown[-1])
+        return shown
+
+    def test_response_time_covers_judge_answer_and_model_load(self) -> None:
+        controller = self._controller()
+
+        class Judge:
+            def classify(self, _text: str) -> tuple[bool, bool]:
+                time.sleep(0.1)
+                return True, True
+
+        class Llm(_FakeLlm):
+            load_seconds = 2.0
+
+            def answer(self, utterance: Utterance, detailed: bool = False, **kwargs: object) -> str:
+                time.sleep(0.2)
+                return "답변"
+
+        controller.judge, controller.llm = Judge(), Llm()
+        shown = self._timed(controller, "은/는은 왜 달라요?")
+        self.assertEqual(shown[0], "판단 중…")
+        self.assertIn("답변 생성 중…", shown[-3])
+        self.assertRegex(shown[-1], r"^총 0\.[3-9]초 \(판단 0\.\d초 · 답변 생성 0\.\d초 · 제안 생성 0\.0초")
+        self.assertRegex(shown[-1], r"답변 0\.\d초, 제안 0\.\d초에 표시")
+        self.assertIn("모델을 다시 불러온 4.0초 포함", shown[-1])
+        controller.reset()
+        self.assertEqual(shown[-1], "")
+
+    def test_response_time_names_silence_failure_and_mock(self) -> None:
+        controller = self._controller()
+        controller.judge = type("Judge", (), {"classify": lambda _self, _text: (False, False)})()
+        self.assertIn("필요 없는 말로 판단", self._timed(controller, "그렇군요")[-1])
+
+        def fail(_self, _text):
+            raise InferenceError("판단 서버 연결/응답 실패")
+
+        controller.judge = type("Judge", (), {"classify": fail})()
+        self.assertTrue(self._timed(controller, "바다가 좋았어요")[-1].startswith("실패까지"))
+        controller.set_developer_mode(True)
+        controller.llm.answer = lambda *_args, **_kwargs: fail(None, None)
+        self.assertIn("가짜 응답", self._timed(controller, "은/는은 왜 달라요?")[-1])
+        controller.judge = None
+        self.assertEqual(self._timed(controller, "네")[-1], "모델에 보낸 요청이 없습니다.")
+
+    def test_late_result_does_not_change_the_time_of_a_newer_input(self) -> None:
+        controller = self._controller()
+
+        class Judge:
+            def classify(self, text: str) -> tuple[bool, bool]:
+                time.sleep(0.2 if text == "먼저 한 말" else 0)
+                return False, False
+
+        controller.judge = Judge()
+        controller.submit("them", "먼저 한 말")
+        shown = self._timed(controller, "나중에 한 말")
+        self.assertEqual(sum("필요 없는" in text for text in shown), 1)
+        self.assertRegex(shown[-1], r"판단 0\.0초 · 대기 등 0\.\d초")
+
     def test_later_suggestion_request_keeps_pending_answer(self) -> None:
         controller = self._controller()
         answers: list[str] = []

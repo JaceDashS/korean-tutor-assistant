@@ -40,6 +40,7 @@ from .suggestions import (
     predict_core_suggestions,
 )
 from .tasks import Task
+from .timing import ResponseTiming
 from .triage import triage
 
 
@@ -84,6 +85,7 @@ class Controller(QObject):
     recording_error = Signal(str)
     llm_status = Signal(str)
     llm_error = Signal(str)
+    timing_changed = Signal(str)               # 입력부터 응답까지 걸린 시간
     service_problem = Signal(str)              # 수업 화면에 보일 서버 문제, 해결되면 빈 문자열
     stt_status = Signal(str)
     stt_error = Signal(str)
@@ -130,6 +132,7 @@ class Controller(QObject):
         self._llm_pool.setMaxThreadCount(1)
         self._tasks: set[Task] = set()
         self._llm_generation = dict.fromkeys(LLM_CHANNELS, 0)
+        self._timing: ResponseTiming | None = None
         self._partial_revision = 0
         self._partial_preview_text = ""
         self._partial_preview: list[Suggestion] = []
@@ -394,14 +397,46 @@ class Controller(QObject):
             return
         self._invalidate_llm(_LLM_SUPERSEDES[channel])
         request_id = (channel, self._llm_generation[channel])
+        timing = self._timing or ResponseTiming()
+        timing.begin(channel)
+
+        def timed() -> Any:
+            started = time.perf_counter()
+            try:
+                return operation()
+            finally:
+                timing.steps[channel] = time.perf_counter() - started
+                if channel != "judge":
+                    timing.load_seconds += getattr(self.llm, "load_seconds", 0.0)
+
         def on_result(result: Any) -> None:
             self._on_llm_result(request_id, result, on_success)
+            self._report_timing(request_id, timing)
 
         def on_error(message: str) -> None:
             self._on_llm_error(request_id, message, fallback, on_success)
+            self._report_timing(request_id, timing, failed=True)
 
         self.llm_status.emit(f"{self._llm_name} 처리 중")
-        self._start_task(self._llm_pool, operation, on_result, on_error)
+        self._report_timing(None, timing)
+        self._start_task(self._llm_pool, timed, on_result, on_error)
+
+    def _report_timing(self, request_id: tuple[str, int] | None, timing: ResponseTiming,
+                       *, failed: bool = False) -> None:
+        """끝난 요청을 기록하고, 아직 화면에 보이는 입력이면 걸린 시간을 알린다."""
+        if timing is not self._timing or (request_id is not None and not self._is_current(request_id)):
+            return
+        if request_id is not None:
+            # 개발자 모드에서는 오류 대신 가짜 응답이 화면에 나온다.
+            mocked = failed and self.developer_mode
+            timing.mocked |= mocked
+            timing.failed |= failed and not mocked
+            timing.finish(request_id[0], shown=mocked or not failed)
+            if not timing.pending:
+                logger.info("response timing total=%.2f steps=%s load=%.2f failed=%s mocked=%s", timing.ended,
+                            {name: round(value, 2) for name, value in timing.steps.items()},
+                            timing.load_seconds, timing.failed, timing.mocked)
+        self.timing_changed.emit(timing.describe())
 
     def _is_current(self, request_id: tuple[str, int]) -> bool:
         channel, generation = request_id
@@ -534,7 +569,10 @@ class Controller(QObject):
         if utt.source == "them":
             self.last_counterpart = utt
             self.conv.thread.advance_turn()
+            self._timing = ResponseTiming()
         self._route(utt, preview_suggestions=preview_suggestions)
+        if utt.source == "them" and self._timing is not None:
+            self.timing_changed.emit(self._timing.describe())
         self.state_changed.emit(self.conv.state.value)
 
     def submit_partial(self, source: str, text: str, *, final: bool = False) -> None:
@@ -747,6 +785,7 @@ class Controller(QObject):
         context = self.last_counterpart
         if context is None:
             return
+        self._timing = ResponseTiming()
         conversation_context = self._context_snapshot()
         self._run_llm(
             lambda: self.llm.reply(
@@ -815,6 +854,7 @@ class Controller(QObject):
         utt = Utterance(source="them", text=text, kind="question")
         self.last_question = utt
         self.conv.thread.remember(utt)
+        self._timing = ResponseTiming()
         conversation_context = self._context_snapshot()
         self._run_llm(
             lambda: self.llm.answer(utt, conversation_context=conversation_context),
@@ -830,6 +870,7 @@ class Controller(QObject):
         """'자세히' — 검색 기반 심화 답변."""
         question = self.last_question
         if question:
+            self._timing = ResponseTiming()
             conversation_context = self._context_snapshot()
             self._run_llm(
                 lambda: self.llm.answer(
@@ -848,6 +889,8 @@ class Controller(QObject):
 
     def reset(self) -> None:
         self._invalidate_llm()
+        self._timing = None
+        self.timing_changed.emit("")
         self._clear_partial_preview()
         self.conv.discard()
         self.last_question = None

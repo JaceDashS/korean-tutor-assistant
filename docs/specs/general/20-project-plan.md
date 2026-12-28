@@ -448,6 +448,8 @@ korean-tutor-assistant/
 │  ├─ suggestions.py      # 규칙 기반 슬롯 예측, 제안 보정
 │  ├─ models.py           # Utterance·Suggestion·State 등 데이터 구조
 │  ├─ config.py           # 모델·Ollama 기본값(단일 출처)
+│  ├─ tasks.py, timing.py # 워커 작업, 응답 시간 측정
+│  ├─ examples.py         # 눌러서 보내는 예시 발화
 │  ├─ mock_engine.py      # 개발자 모드 전용 목업 응답
 │  ├─ logging_setup.py, cuda_dll.py
 │  ├─ audio/              # devices(장치 선택), live(실시간 듣기·전사 큐), segmenter(발화 분할), mic_test, recorder(세션 WAV)

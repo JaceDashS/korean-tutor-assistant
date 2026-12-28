@@ -136,9 +136,13 @@ class InferenceService:
                 raise ValueError("partial must be boolean")
             options.update(avoid=avoid, partial=data.get("partial", False))
         with self.llm_lock:
-            result = getattr(self._llm(), operation)(utterance, **options)
+            engine = self._llm()
+            loaded = getattr(engine, "load_seconds", 0.0)
+            result = getattr(engine, operation)(utterance, **options)
+            loaded = getattr(engine, "load_seconds", 0.0) - loaded
             self.ready["llm"] = True
-        return {"result": [asdict(row) for row in result] if operation == "suggestions" else result}
+        return {"result": [asdict(row) for row in result] if operation == "suggestions" else result,
+                "load_seconds": round(loaded, 3)}
 
     def transcribe(self, data):
         if data.get("sample_rate") != SAMPLE_RATE or data.get("language") not in {None, "ko", "ja", "en"}:

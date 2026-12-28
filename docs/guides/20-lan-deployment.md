@@ -79,7 +79,7 @@ CPU 개발 환경은 AI PC에서 KTA_STT_DEVICE=cpu, KTA_STT_COMPUTE_TYPE=int8�
 | --- | --- | --- |
 | /health | GET | 서비스 응답과 모델 준비 여부 |
 | /v1/prepare | POST | llm 또는 stt 모델 준비 |
-| /v1/llm | POST | answer, suggestions, reply |
+| /v1/llm | POST | answer, suggestions, reply. 응답의 load_seconds는 모델을 다시 불러온 시간(초) |
 | /v1/models | GET | 설치 모델·추천 목록·서버 설정 |
 | /v1/config | POST | LLM/STT 모델 전환 |
 | /v1/activity | POST | 추론 없이 사용 중임을 알림 |

@@ -42,6 +42,14 @@ class OllamaEngineTests(unittest.TestCase):
                 engine._generate("system", "prompt", 120)
         self.assertEqual(summarize([{"total_s": 1.0}, {"error": "failed"}])["failures"], 1)
 
+    def test_model_load_time_is_added_up(self) -> None:
+        engine = OllamaEngine()
+        for duration in (b"1500000000", b"500000000"):
+            body = b'{"response":"hello","load_duration":' + duration + b"}"
+            with patch("urllib.request.urlopen", return_value=BytesIO(body)):
+                engine._generate("system", "prompt", 10)
+        self.assertEqual(engine.load_seconds, 2.0)
+
     def test_default_model_is_qwen_3b(self) -> None:
         self.assertEqual(OllamaEngine().model, DEFAULT_LLM_MODEL)
         self.assertIn("3b", DEFAULT_LLM_MODEL)

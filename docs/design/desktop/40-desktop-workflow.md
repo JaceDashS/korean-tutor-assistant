@@ -41,6 +41,18 @@ flowchart LR
 - Scenario steps: 대화를 비우고 판단 서버에 보낸 뒤, 질문이면 생성 서버에 답변을 요청한다.
 - Scenario expected result: 오버레이에 답변이 나온다. 같은 문장을 다시 눌러도 처음부터 처리한다.
 
+## Response Timing
+
+- Input: 상대 발화 하나와 그 때문에 보낸 판단, 답변, 제안 요청.
+- Output: `timing_changed` 신호의 한 줄 설명과 앱 로그의 시간 기록. 로그에 발화 내용은 넣지 않는다.
+- Code: `src/korean_tutor_assistant/timing.py`의 `ResponseTiming`은 `begin`, `finish`로 단계를 기록하고 `describe`로 설명을 만든다. `Controller._run_llm`이 워커에서 각 요청 시간을 재고 `_report_timing`이 알린다. `ControlWindow.set_timing`이 예시 목록 아래에 표시한다.
+- 시작은 `Controller.submit`에 상대 발화가 들어온 때다. 끝은 결과를 화면에 넘긴 때다. 단계 합보다 긴 나머지는 앞 요청을 기다린 시간 등으로 표시한다.
+- 새 입력이나 초기화 뒤에 도착한 이전 결과는 시간을 바꾸지 않는다.
+- Ollama는 모델을 2분간 쓰지 않으면 내린다. `/v1/llm` 응답의 `load_seconds`가 0.5초 이상이면 다시 불러온 시간으로 표시한다. 이 값이 없는 이전 서버도 쓸 수 있다.
+- Scenario input: 모델이 내려간 뒤 문법 질문 예시를 누른다.
+- Scenario steps: 판단 0.3초, 답변 생성 1.6초가 걸리고 그중 1.0초는 모델을 다시 불러오는 데 쓴다.
+- Scenario expected result: "총 1.9초 (판단 0.3초 · 답변 생성 1.6초) · 모델을 다시 불러온 1.0초 포함"을 표시한다.
+
 ## Standalone Build
 
 - `scripts/desktop_entry.py`의 `main`은 창 모드 시작 실패를 대화상자로 알린다.

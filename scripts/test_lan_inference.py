@@ -111,6 +111,22 @@ class LanInferenceTests(unittest.TestCase):
         self.assertEqual(engine.suggestions(utterance)[0].match_terms, ("음식", "먹"))
         self.assertEqual(engine.reply(utterance, "밀면"), "밀면 응답")
 
+    def test_model_load_time_reaches_the_app(self):
+        engine = RemoteLlmEngine(self.client)
+        utterance = Utterance("them", "같이가 왜 가치예요?", kind="question")
+        self.llm.load_seconds = 3.0
+        engine.answer(utterance)
+        self.assertEqual(engine.load_seconds, 0.0)
+        answer = self.llm.answer
+
+        def slow(*args, **kwargs):
+            self.llm.load_seconds += 1.25
+            return answer(*args, **kwargs)
+
+        self.llm.answer = slow
+        engine.answer(utterance)
+        self.assertEqual(engine.load_seconds, 1.25)
+
     def test_stt_samples_and_metadata_round_trip(self):
         engine = RemoteSttEngine(self.client)
         engine.load()

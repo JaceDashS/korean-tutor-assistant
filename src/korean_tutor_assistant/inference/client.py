@@ -98,6 +98,7 @@ class InferenceClient:
 class RemoteLlmEngine:
     def __init__(self, client: InferenceClient | None = None) -> None:
         self.client = client or InferenceClient()
+        self.load_seconds = 0.0  # 마지막 요청에서 서버가 모델을 다시 불러온 시간
 
     def warm_up(self) -> None:
         self.client.request("/v1/prepare", {"engine": "llm"})
@@ -105,12 +106,16 @@ class RemoteLlmEngine:
     def _call(self, operation, utterance, conversation_context=None, **options):
         # 현재 발화의 객체를 맥락과 공유하여 프롬프트 이력에서 중복을 제외한다.
         context = list(conversation_context or ())[-6:]
-        return self.client.request("/v1/llm", {
+        self.load_seconds = 0.0
+        response = self.client.request("/v1/llm", {
             "operation": operation, "utterance": encode_utterance(utterance),
             "context": [encode_utterance(item) for item in context],
             "current_context_index": next((i for i, item in enumerate(context) if item is utterance), None),
             **options,
-        })["result"]
+        })
+        # 이 값을 보내지 않는 이전 서버도 그대로 쓸 수 있다.
+        self.load_seconds = float(response.get("load_seconds", 0.0))
+        return response["result"]
 
     def answer(self, utterance, detailed=False, conversation_context=None):
         return self._call("answer", utterance, conversation_context, detailed=detailed)

@@ -105,3 +105,24 @@
 - Steps: 개수, 중복, 분류별 개수와 언어를 확인한다.
 - Expected result: 100개 이상이고 중복이 없다. 분류마다 3개 이상이며 한국어, 일본어, 영어 질문이 모두 있다.
 - Test: `tests/test_presets.py`의 `test_examples_are_plentiful_and_unique`, `test_education_questions_exist_for_each_supported_language`.
+
+## Response Time Breakdown
+
+- Input: 판단이 답변과 제안을 모두 요구하고, 서버가 모델을 다시 불러온 발화.
+- Steps: 판단, 답변, 제안이 차례로 끝날 때마다 표시를 확인한다.
+- Expected result: 진행 중에는 현재 단계를, 끝나면 총 시간과 단계별 시간, 답변과 제안이 각각 표시된 시간, 모델을 다시 불러온 시간을 보인다. 초기화하면 지운다.
+- Test: `tests/test_controller_flow.py`의 `test_response_time_covers_judge_answer_and_model_load`; 서버 값은 `scripts/test_lan_inference.py`의 `test_model_load_time_reaches_the_app`.
+
+## Response Time Without Answer
+
+- Input: 답이 필요 없는 말, 판단 서버 오류, 개발자 모드의 생성 오류, 요청을 보내지 않는 말.
+- Steps: 각각 처리한 뒤 표시를 확인한다.
+- Expected result: 필요 없는 말로 판단했음, 실패까지 걸린 시간, 가짜 응답임, 보낸 요청이 없음을 구분해 표시한다.
+- Test: `tests/test_controller_flow.py`의 `test_response_time_names_silence_failure_and_mock`.
+
+## Response Time After Newer Input
+
+- Input: 처리 중인 발화가 있을 때 들어온 새 발화.
+- Steps: 이전 결과가 늦게 도착한 뒤 새 결과가 나온다.
+- Expected result: 이전 결과는 표시를 바꾸지 않는다. 새 발화의 시간에는 기다린 시간이 따로 보인다.
+- Test: `tests/test_controller_flow.py`의 `test_late_result_does_not_change_the_time_of_a_newer_input`.

@@ -33,6 +33,7 @@ class OllamaEngine:
         self.knowledge = knowledge_base or get_default_knowledge_base()
         self.context = context
         self.keep_alive = keep_alive
+        self.load_seconds = 0.0  # Ollama가 모델을 메모리에 올리는 데 쓴 누적 시간
 
     def warm_up(self) -> None:
         """첫 사용자 요청의 모델 적재 지연을 줄인다."""
@@ -73,6 +74,7 @@ class OllamaEngine:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise OllamaError(f"Ollama 요청 실패: {exc}") from exc
 
+        self.load_seconds += body.get("load_duration", 0) / 1e9
         text = str(body.get("response", "")).strip()
         if not text:
             raise OllamaError("Ollama가 빈 응답을 반환했습니다.")

@@ -96,6 +96,10 @@ window.chk_dev_mode.setChecked(True)
 last = click(window.list_examples.count() - 1)
 assert events[-1] == ('them', last)
 assert window.edit_free.isEnabled()
+window.set_timing('총 1.0초')
+assert window.lbl_timing.text() == '총 1.0초'
+window.set_timing('')
+assert '예시' in window.lbl_timing.text()
 window.close()
 ''')
 
