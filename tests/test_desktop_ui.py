@@ -108,6 +108,7 @@ window.close()
         self._run('''
 import os
 import tempfile
+import threading
 import time
 from unittest.mock import patch
 from PySide6.QtCore import Qt
@@ -123,8 +124,9 @@ from korean_tutor_assistant.workspace import PipelineSettings
 app = QApplication([])
 class Judge:
     flags = (True, True)
+    allowed = threading.Event()
     def classify(self, text):
-        time.sleep(0.15)
+        self.allowed.wait(10)
         if self.flags is None:
             raise InferenceError('판단 서버 연결/응답 실패')
         return self.flags
@@ -159,8 +161,11 @@ controller.pipeline_status.emit(dict.fromkeys(('llm', 'judge', 'stt'), '준비 �
 assert window.lbl_ready.text() == '준비 완료' and not window.notice.isVisible()
 
 text = click(2)
-QTest.qWait(120)
-assert float(panel.lbl_clock.text()[:-1]) > 0 and '기다리는 중' in panel.lbl_caption.text()
+deadline = time.time() + 5
+while panel.lbl_clock.text() == '0.0초' and time.time() < deadline:
+    QTest.qWait(20)
+assert float(panel.lbl_clock.text()[:-1]) > 0 and '기다리는 중' in panel.lbl_caption.text(), (panel.lbl_clock.text(), panel.lbl_caption.text())
+Judge.allowed.set()
 finish()
 assert panel.lbl_utterance.text() == text and panel.lbl_answer.text() == '답변: ' + text
 assert panel.lbl_clock.text() == f'{controller._timing.ended:.1f}초' and '판단' in panel.lbl_details.text()
