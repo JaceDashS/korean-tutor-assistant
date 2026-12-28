@@ -98,6 +98,6 @@ LLM 준비 요청은 매번 모델 적재를 확인한다. Ollama가 2분 뒤 �
 
 앱 PC: scripts/check_env.py --role app으로 오디오 장치와 LAN API를 검사한다.
 AI PC: scripts/check_env.py --role ai --full로 GPU·Whisper·Ollama를 검사한다.
-마이크 테스트는 개발자 시뮬레이션을 켠 뒤 발화하여 부분·최종 전사와 선택 표시를 확인한다.
+마이크 테스트는 개발자 도구에서 음성 입력 기능 보이기와 개발자 시뮬레이션을 켠 뒤 발화하여 부분·최종 전사와 선택 표시를 확인한다.
 실제 두 PC의 지연시간과 모델 동시 상주 VRAM은 해당 하드웨어에서 측정해야 한다.
 실시간 듣기는 구현되어 있으며 실제 통화 장치 검증, 증분 스트리밍, 요청 취소는 후속 과제다. Mac 모델별 지연 비교는 [Model Lab](10-mac-model-lab.md)에서 실행한다.

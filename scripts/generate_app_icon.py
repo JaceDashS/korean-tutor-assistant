@@ -1,13 +1,31 @@
-"""Generate the navy and teal han speech bubble SVG and Windows PNG based ICO."""
+"""Generate the app icon and the small arrow and check images of the desktop theme."""
 from pathlib import Path
 import struct
 import sys
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtSvg import QSvgGenerator
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def write_control_images(target: Path) -> None:
+    """Draw the combo box arrow for each theme and the check mark at two resolutions."""
+    shapes = {"chevron-light": ("#5b6b82", [(2.5, 4.5), (6, 8), (9.5, 4.5)]),
+              "chevron-dark": ("#a9b8cb", [(2.5, 4.5), (6, 8), (9.5, 4.5)]),
+              "check": ("#ffffff", [(2.5, 6.2), (5, 8.7), (9.5, 3.6)])}
+    for name, (color, points) in shapes.items():
+        for scale, suffix in ((1, ""), (2, "@2x")):
+            image = QImage(12 * scale, 12 * scale, QImage.Format_ARGB32)
+            image.fill(Qt.transparent)
+            painter = QPainter(image)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.scale(scale, scale)
+            painter.setPen(QPen(QColor(color), 1.7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.drawPolyline([QPointF(*point) for point in points])
+            painter.end()
+            image.save(str(target / f"{name}{suffix}.png"))
 
 
 def main() -> int:
@@ -15,6 +33,7 @@ def main() -> int:
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
     target = ROOT / "src/korean_tutor_assistant/ui/assets"
     target.mkdir(parents=True, exist_ok=True)
+    write_control_images(target)
     glyph = QPainterPath()
     font = QFont("Malgun Gothic")
     font.setPixelSize(278)

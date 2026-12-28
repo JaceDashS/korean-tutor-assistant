@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 
 
 def _wire(controller, overlay, control) -> None:
@@ -22,6 +22,7 @@ def _wire(controller, overlay, control) -> None:
     def show_answer(utt, text):
         answer_cache.update(utterance=utt, text=text)
         overlay.show_answer(meta(utt), utt.text, text)
+        control.show_answer(utt, text)
     controller.answer_ready.connect(show_answer)
     def show_suggestions(utt, sugs) -> None:
         context = "" if utt.developer_generated else utt.text
@@ -45,7 +46,7 @@ def _wire(controller, overlay, control) -> None:
     )
     controller.selection_resolved.connect(
         lambda index, score, text: (overlay.show_waiting(text, score, index),
-                                    control.mark_suggestions_resolved())
+                                    control.mark_suggestions_resolved(index))
     )
     controller.selection_explained.connect(control.show_selection_report)
     controller.suggestions_dropped.connect(
@@ -120,7 +121,9 @@ def _wire(controller, overlay, control) -> None:
     control.setup.apply_requested.connect(apply)
     control.setup.start_requested.connect(lambda settings: apply(settings, start_servers=True))
     controller.pipeline_status.connect(control.setup.show_status)
+    controller.pipeline_status.connect(control.set_pipeline_status)
     controller.models_busy.connect(control.setup.set_busy)
+    controller.models_busy.connect(control.set_pipeline_busy)
     def capture_lock(*_args):
         control.setup.set_locked(controller.listener.is_running or controller.recorder.is_recording
                                  or controller._mic_test_task is not None)
@@ -137,6 +140,7 @@ def _wire(controller, overlay, control) -> None:
     )
 
     overlay.picked.connect(controller.pick)
+    control.picked.connect(controller.pick)
     overlay.detail_requested.connect(controller.detail)
 
 
@@ -206,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     overlay.move(screen.right() - overlay.width() - 40, screen.top() + 60)
     overlay.show()
     if not args.no_control:
+        control.resize(control.size().boundedTo(screen.size() - QSize(120, 120)))
         control.move(screen.left() + 60, screen.top() + 60)
         control.show()
     if args.smoke_test:

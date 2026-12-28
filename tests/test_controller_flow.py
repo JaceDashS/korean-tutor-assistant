@@ -163,7 +163,8 @@ class ControllerFlowTests(unittest.TestCase):
 
     def _timed(self, controller: Controller, text: str) -> list[str]:
         shown: list[str] = []
-        controller.timing_changed.connect(shown.append)
+        controller.timing_changed.connect(lambda timing: shown.append(
+            f"{timing.caption()} {timing.seconds:.1f}초: {timing.details()}" if timing else ""))
         controller.submit("them", text)
         self._drain(lambda: shown and "중…" not in shown[-1])
         return shown
@@ -185,9 +186,9 @@ class ControllerFlowTests(unittest.TestCase):
 
         controller.judge, controller.llm = Judge(), Llm()
         shown = self._timed(controller, "은/는은 왜 달라요?")
-        self.assertEqual(shown[0], "판단 중…")
+        self.assertRegex(shown[0], r"^응답을 기다리는 중 0\.\d초: 판단 중…$")
         self.assertIn("답변 생성 중…", shown[-3])
-        self.assertRegex(shown[-1], r"^총 0\.[3-9]초 \(판단 0\.\d초 · 답변 생성 0\.\d초 · 제안 생성 0\.0초")
+        self.assertRegex(shown[-1], r"^응답까지 걸린 시간 0\.[3-9]초: 판단 0\.\d초 · 답변 생성 0\.\d초 · 제안 생성 0\.0초")
         self.assertRegex(shown[-1], r"답변 0\.\d초, 제안 0\.\d초에 표시")
         self.assertIn("모델을 다시 불러온 4.0초 포함", shown[-1])
         controller.reset()
@@ -207,7 +208,7 @@ class ControllerFlowTests(unittest.TestCase):
         controller.llm.answer = lambda *_args, **_kwargs: fail(None, None)
         self.assertIn("가짜 응답", self._timed(controller, "은/는은 왜 달라요?")[-1])
         controller.judge = None
-        self.assertEqual(self._timed(controller, "네")[-1], "모델에 보낸 요청이 없습니다.")
+        self.assertEqual(self._timed(controller, "네")[-1], "모델에 보낸 요청이 없습니다. 0.0초: ")
 
     def test_late_result_does_not_change_the_time_of_a_newer_input(self) -> None:
         controller = self._controller()

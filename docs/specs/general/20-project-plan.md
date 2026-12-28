@@ -457,7 +457,7 @@ korean-tutor-assistant/
 │  ├─ llm/ollama_engine.py      # AI PC에서 실행되는 Ollama 프롬프트·호출
 │  ├─ stt/faster_whisper_engine.py
 │  ├─ knowledge/retriever.py    # 공식 규정 검색(발음 규칙 인덱스·Markdown)
-│  └─ ui/                 # overlay(항상 위 오버레이), control(컨트롤 창)
+│  └─ ui/                 # overlay(항상 위 오버레이), control(컨트롤 창), lesson(수업 화면), setup(시작 준비)
 ├─ knowledge_base/        # 공식 규정 원문·Markdown·발음 규칙 JSON
 ├─ docs/                  # LAN 배포, 모델·플랫폼 안내
 ├─ scripts/               # 환경 진단, 벤치마크, LAN·플랫폼 검사, 배포 빌드

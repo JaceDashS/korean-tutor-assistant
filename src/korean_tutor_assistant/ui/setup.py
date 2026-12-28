@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import os
 from copy import deepcopy
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
-    QComboBox, QLineEdit, QPushButton, QGroupBox, QCheckBox, QProgressBar, QFileDialog)
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGridLayout, QLabel,
+    QComboBox, QLineEdit, QPushButton, QCheckBox, QProgressBar, QFileDialog)
 from ..config import LLM_MAIN_HOST, LLM_NODE_HOST
 from ..workspace import PipelineSettings, Endpoint, PRESET_LABELS, apply_preset
 from ..audio.signal_test import SignalMonitor
+from .widgets import card, label, set_mark
+
+ROLE_NAMES = {"stt": "음성 인식", "judge": "응답 필요 판단", "llm": "답변과 제안 생성"}
 
 
 class SetupPanel(QWidget):
@@ -24,32 +27,56 @@ class SetupPanel(QWidget):
         self._busy = False
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        preset_box = QGroupBox("1  실행 프리셋")
-        preset_layout = QVBoxLayout(preset_box)
+        root.setSpacing(12)
+        preset_box, preset_layout, _header = card("모델 구성")
         self.preset = QComboBox()
-        for key, label in PRESET_LABELS.items():
-            self.preset.addItem(label, key)
+        self.preset.setAccessibleName("실행 프리셋")
+        for key, name in PRESET_LABELS.items():
+            self.preset.addItem(name, key)
         self.preset.addItem("직접 설정", "custom")
         preset_layout.addWidget(self.preset)
-        self.summary = QLabel()
-        self.summary.setWordWrap(True)
-        preset_layout.addWidget(self.summary)
-        note = QLabel("실험용 프리셋입니다. 수업 앱과 함께 사용할 때의 성능은 추가 확인이 필요합니다.")
-        note.setWordWrap(True)
-        note.setObjectName("muted")
-        preset_layout.addWidget(note)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(20)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
+        self.role_hosts, self.role_states = {}, {}
+        for row, (role, name) in enumerate(ROLE_NAMES.items()):
+            title = QLabel(name)
+            title.setObjectName("muted")
+            self.role_hosts[role] = QLabel()
+            self.role_states[role] = QLabel()
+            self.role_states[role].setObjectName("state")
+            for column, widget in enumerate((title, self.role_hosts[role], self.role_states[role])):
+                grid.addWidget(widget, row, column)
+        preset_layout.addLayout(grid)
+        preset_layout.addWidget(label("실험용 프리셋입니다. 수업 앱과 함께 사용할 때의 성능은 추가 확인이 필요합니다.", "small"))
+        self.btn_start_servers = QPushButton("Mac 서버 켜고 모델 준비")
+        self.btn_start_servers.setObjectName("primary")
+        self.btn_start_servers.setToolTip("꺼진 Mac 서버를 켠 뒤 모델을 준비합니다. 이미 켜진 서버는 그대로 둡니다.")
+        self.btn_apply = QPushButton("설정 저장 및 모델 준비")
+        self.btn_apply.setToolTip("서버를 켜지 않고, 이미 켜진 서버에서 모델만 준비합니다.")
+        actions = QHBoxLayout()
+        actions.addWidget(self.btn_start_servers, 1)
+        actions.addWidget(self.btn_apply, 1)
+        preset_layout.addLayout(actions)
+        self.connection_status = label("서버가 꺼져 있으면 왼쪽 단추를, 이미 켜져 있으면 오른쪽 단추를 누르세요.", "muted")
+        preset_layout.addWidget(self.connection_status)
+        self.details_toggle = QPushButton("모델별 컴퓨터와 연결 설정 펼치기")
+        self.details_toggle.setObjectName("link")
+        self.details_toggle.setCheckable(True)
+        preset_layout.addWidget(self.details_toggle)
         root.addWidget(preset_box)
 
-        self.details_toggle = QPushButton("모델별 컴퓨터와 연결 설정 펼치기")
-        self.details_toggle.setCheckable(True)
-        root.addWidget(self.details_toggle)
         self.details = QWidget()
         details_layout = QVBoxLayout(self.details)
         details_layout.setContentsMargins(0, 0, 0, 0)
         self.fields = {}
-        for role, title in (("stt", "음성 인식"), ("judge", "응답 필요 판단"), ("llm", "답변 및 제안 생성")):
-            box = QGroupBox(title)
-            form = QFormLayout(box)
+        details_layout.setSpacing(12)
+        for role, title in ROLE_NAMES.items():
+            box, box_layout, _header = card(title)
+            form = QFormLayout()
+            box_layout.addLayout(form)
+            form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
             fields = {}
             fields["computer"] = QComboBox()
@@ -64,8 +91,8 @@ class SetupPanel(QWidget):
             fields["token"] = QLineEdit()
             fields["token"].setEchoMode(QLineEdit.Password)
             fields["token"].setPlaceholderText("해당 서버의 인증 토큰")
-            for key, label in (("computer", "컴퓨터"), ("url", "연결 주소"), ("model", "모델"), ("token", "인증 토큰")):
-                form.addRow(label, fields[key])
+            for key, name in (("computer", "컴퓨터"), ("url", "연결 주소"), ("model", "모델"), ("token", "인증 토큰")):
+                form.addRow(name, fields[key])
             self.fields[role] = fields
             fields["computer"].currentTextChanged.connect(lambda name, r=role: self._computer_changed(r, name))
             details_layout.addWidget(box)
@@ -76,23 +103,20 @@ class SetupPanel(QWidget):
         import_button.clicked.connect(self._import_servers)
         buttons.addWidget(import_button)
         details_layout.addLayout(buttons)
-        privacy = QLabel("설정과 인증 정보는 이 Windows 사용자 계정의 앱 데이터 폴더에 저장됩니다.")
-        privacy.setWordWrap(True)
-        details_layout.addWidget(privacy)
+        details_layout.addWidget(label("설정과 인증 정보는 이 Windows 사용자 계정의 앱 데이터 폴더에 저장됩니다.", "small"))
         root.addWidget(self.details)
         self.details.hide()
         self.details_toggle.toggled.connect(self._toggle_details)
 
-        audio_box = QGroupBox("2  음성 입력 확인")
-        audio = QVBoxLayout(audio_box)
+        self.audio_box, audio, _header = card("음성 입력 확인")
         self.devices = {}
-        for source, label in (("me", "내 마이크"), ("them", "상대 소리")):
+        for source, name in (("me", "내 마이크"), ("them", "상대 소리")):
             form = QFormLayout()
             combo = QComboBox()
             combo.setMinimumContentsLength(20)
             combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             self.devices[source] = combo
-            form.addRow(label, combo)
+            form.addRow(name, combo)
             audio.addLayout(form)
         test_row = QHBoxLayout()
         self.btn_devices = QPushButton("장치 새로고침")
@@ -109,29 +133,15 @@ class SetupPanel(QWidget):
         self.meter.setValue(0)
         self.meter.setFormat("입력 대기")
         audio.addWidget(self.meter)
-        self.audio_status = QLabel("소리 신호만 확인합니다. 저장·음성 인식·모델 호출을 하지 않습니다.")
-        self.audio_status.setWordWrap(True)
+        self.audio_status = label("소리 신호만 확인합니다. 저장·음성 인식·모델 호출을 하지 않습니다.", "small")
         audio.addWidget(self.audio_status)
-        root.addWidget(audio_box)
+        root.addWidget(self.audio_box)
         self.btn_devices.clicked.connect(self.refresh_devices)
         self.btn_test.clicked.connect(self._toggle_test)
         self.monitor.level.connect(self._show_level)
         self.monitor.running.connect(self._test_running)
         self.monitor.error.connect(self._audio_error)
 
-        connection_box = QGroupBox("3  모델 연결")
-        connection = QVBoxLayout(connection_box)
-        self.btn_apply = QPushButton("설정 저장 및 모델 준비")
-        self.btn_apply.setObjectName("primary")
-        connection.addWidget(self.btn_apply)
-        self.btn_start_servers = QPushButton("Mac 서버 켜고 모델 준비")
-        self.btn_start_servers.setToolTip("꺼진 Mac 서버를 켠 뒤 모델을 준비합니다. 이미 켜진 서버는 그대로 둡니다.")
-        connection.addWidget(self.btn_start_servers)
-        self.connection_status = QLabel("모델 준비 전입니다. 음성 입력 확인은 바로 사용할 수 있습니다.")
-        self.connection_status.setWordWrap(True)
-        connection.addWidget(self.connection_status)
-        root.addWidget(connection_box)
-        root.addStretch()
         self.btn_apply.clicked.connect(lambda: self._apply(self.apply_requested))
         self.btn_start_servers.clicked.connect(lambda: self._apply(self.start_requested))
         self.preset.currentIndexChanged.connect(self._preset_changed)
@@ -145,6 +155,24 @@ class SetupPanel(QWidget):
     def _toggle_details(self, visible):
         self.details.setVisible(visible)
         self.details_toggle.setText("모델별 컴퓨터와 연결 설정 접기" if visible else "모델별 컴퓨터와 연결 설정 펼치기")
+
+    def set_voice_visible(self, visible: bool) -> None:
+        """Show or hide the audio check; the selected devices stay in the settings."""
+        self.audio_box.setVisible(visible)
+
+    def _show_roles(self) -> None:
+        """Describe which computer runs each model in the current draft."""
+        for role, host in self.role_hosts.items():
+            fields = self.fields[role]
+            host.setText(f"{fields['computer'].currentText()} · {fields['model'].currentText()}")
+        if not self.judge_enabled.isChecked():
+            self.role_hosts["judge"].setText("모델 없이 기존 규칙으로 판단")
+        self._show_states(dict.fromkeys(self.role_states, "준비 전"))
+
+    def _show_states(self, states: dict[str, str], tone: str = "") -> None:
+        for role, text in states.items():
+            self.role_states[role].setText(text)
+            set_mark(self.role_states[role], "tone", tone)
 
     def set_settings(self, settings: PipelineSettings) -> None:
         """Fill editors without emitting preset changes or losing credential values."""
@@ -162,13 +190,9 @@ class SetupPanel(QWidget):
                     widget.setText(getattr(endpoint, key))
                 widget.blockSignals(False)
         self.judge_enabled.blockSignals(True)
-        self.judge_enabled.blockSignals(True)
         self.judge_enabled.setChecked(settings.judge_enabled)
         self.judge_enabled.blockSignals(False)
-        self.judge_enabled.blockSignals(False)
-        self.summary.setText(f"음성 인식: {settings.stt.computer} · {settings.stt.model}\n"
-                             f"판단: {settings.judge.computer if settings.judge_enabled else '기존 규칙'}\n"
-                             f"답변 생성: {settings.llm.computer} · {settings.llm.model}")
+        self._show_roles()
 
     def read_settings(self) -> PipelineSettings:
         """Collect and validate the current draft without contacting any model host."""
@@ -205,9 +229,7 @@ class SetupPanel(QWidget):
         self.preset.blockSignals(True)
         self.preset.setCurrentIndex(self.preset.findData("custom"))
         self.preset.blockSignals(False)
-        self.summary.setText(f"음성 인식: {self.fields['stt']['computer'].currentText()} · {self.fields['stt']['model'].currentText()}\n"
-                             f"판단: {self.fields['judge']['computer'].currentText() if self.judge_enabled.isChecked() else '기존 규칙'}\n"
-                             f"답변 생성: {self.fields['llm']['computer'].currentText()} · {self.fields['llm']['model'].currentText()}")
+        self._show_roles()
 
     def _import_servers(self):
         path, _ = QFileDialog.getOpenFileName(self, "서버 목록 선택", "", "JSON (*.json)")
@@ -289,6 +311,7 @@ class SetupPanel(QWidget):
         self._busy = busy
         self._update_locked()
         if busy:
+            self._show_states(dict.fromkeys(self.role_states, "준비 중…"), "warn")
             self.connection_status.setText("모델을 준비하는 중입니다. 첫 실행에는 모델 다운로드로 시간이 걸릴 수 있습니다.")
 
     def show_starting(self) -> None:
@@ -309,5 +332,9 @@ class SetupPanel(QWidget):
 
     def show_status(self, statuses: dict) -> None:
         """Display per model readiness and actionable connection failures."""
-        labels = {"stt": "음성 인식", "judge": "판단", "llm": "답변 생성"}
-        self.connection_status.setText("\n".join(f"{labels[key]}: {value}" for key, value in statuses.items()))
+        problems = {role: value for role, value in statuses.items() if value != "준비 완료"}
+        for role in statuses:
+            self._show_states({role: "준비 실패" if role in problems else "준비 완료"},
+                              "bad" if role in problems else "good")
+        self.connection_status.setText("\n".join(f"{ROLE_NAMES[role]}: {value}" for role, value in problems.items())
+                                       or "모델이 모두 준비됐습니다. 수업 탭에서 시작하세요.")

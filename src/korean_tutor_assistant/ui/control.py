@@ -1,15 +1,16 @@
-"""컨트롤 창 — 옵션과 음성 시뮬레이션. 오버레이에는 아무 조작 부품도 두지 않는다.
+"""컨트롤 창 — 수업, 시작 준비, 개발자 도구. 오버레이에는 아무 조작 부품도 두지 않는다.
 
-여기서 발화를 '선택'하거나 입력하면 오버레이 창에 결과가 뜬다.
+여기서 발화를 '선택'하거나 입력하면 수업 탭과 오버레이 창에 결과가 뜬다.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QGroupBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,17 +20,21 @@ from PySide6.QtWidgets import (
     QSlider,
     QTabWidget,
     QScrollArea,
+    QSplitter,
     QVBoxLayout,
     QWidget,
     QApplication,
     QMessageBox,
 )
 
-from ..examples import CATEGORIES, EXAMPLES
-from ..models import SelectionReport, Utterance
+from ..models import SelectionReport, Suggestion, Utterance
+from ..timing import ResponseTiming
+from .appearance import COLORS, THEMES, app_icon, apply_theme, load_theme, save_theme
+from .lesson import ExamplePanel, ResponsePanel
+from .setup import SetupPanel
+from .widgets import card, label, set_mark
 
-ALL_EXAMPLES = "전체"
-TIMING_IDLE = "예시를 누르면 여기에 걸린 시간이 나옵니다."
+TONE_ROLE = Qt.UserRole + 1
 
 
 class ControlWindow(QWidget):
@@ -49,6 +54,7 @@ class ControlWindow(QWidget):
     models_refresh_requested = Signal()
     models_apply_requested = Signal(str, str)
     server_selected = Signal(str)
+    picked = Signal(int)                # 누른 제안 번호, 4는 그 외
 
     def closeEvent(self, event) -> None:
         """Closing the control window also exits the overlay and application."""
@@ -58,79 +64,177 @@ class ControlWindow(QWidget):
     def __init__(self, settings=None) -> None:
         super().__init__()
         self.setWindowTitle("한국어 튜터 도우미")
-        self.resize(720, 860)
+        self.setWindowIcon(app_icon())
+        self.resize(1080, 860)
         self._pending: list = []
         self._llm_status_text = "대기"
         self._stt_status_text = "대기"
         self._simulation_enabled = False
         self._started = False
         self._mic_test_running = False
+        self._pipeline_statuses: dict[str, str] = {}
+        self._pipeline_busy = False
+        self.theme = load_theme()
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(22, 18, 22, 18)
-        title = QLabel("한국어 튜터 도우미")
-        title.setObjectName("title")
-        heading = QHBoxLayout()
-        heading.addWidget(title)
-        heading.addStretch()
-        theme_label = QLabel("테마")
-        self.theme_selector = QComboBox()
-        self.theme_selector.setAccessibleName("화면 테마")
-        from .appearance import THEMES, load_theme, app_icon
-        self.setWindowIcon(app_icon())
-        self.theme = load_theme()
-        for key, label in THEMES.items():
-            self.theme_selector.addItem(label, key)
-        self.theme_selector.setCurrentIndex(self.theme_selector.findData(self.theme))
-        theme_label.setBuddy(self.theme_selector)
-        heading.addWidget(theme_label)
-        heading.addWidget(self.theme_selector)
-        root.addLayout(heading)
-        subtitle = QLabel("음성 입력을 확인하고, 수업에 맞는 모델로 대화를 시작하세요.")
-        subtitle.setWordWrap(True)
-        subtitle.setObjectName("muted")
-        root.addWidget(subtitle)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
+        root.addLayout(self._build_heading())
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
 
-        def page(title):
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QScrollArea.NoFrame)
-            content = QWidget()
-            layout = QVBoxLayout(content)
-            scroll.setWidget(content)
-            self.tabs.addTab(scroll, title)
-            return layout
-
-        from .setup import SetupPanel
         from ..workspace import PipelineSettings
         self.setup = SetupPanel(settings or PipelineSettings())
-        setup_page = page("시작 준비")
-        setup_page.addWidget(self.setup)
-        lesson = page("수업")
-        options = self._build_options()
-        lesson.addWidget(options)
-        lesson.addWidget(self._build_transcript(), 1)
-        developer = page("개발자 도구")
+        self._add_page("시작 준비", self.setup)
+        lesson = self._build_lesson()
+        self.tabs.addTab(lesson, "수업")
+        # 예전 공용 서버 선택 API와 이어진 부품이라 화면에는 보이지 않게 두고 유지한다.
         legacy_models = self._build_models()
         legacy_models.setParent(self)
         legacy_models.hide()
-        developer.addWidget(self._build_examples())
-        developer.addWidget(self._build_sim())
-        developer.addWidget(self._build_selection(), 1)
-        from .appearance import apply_theme
+        self._add_page("개발자 도구", self._build_sim(), self._build_selection())
+
         apply_theme(QApplication.instance(), self, self.theme)
         self.theme_selector.currentIndexChanged.connect(self._change_theme)
-
-        self.lbl_state = QLabel()
-        self.lbl_state.setStyleSheet("font-size: 11px;")
-        root.addWidget(self.lbl_state)
         self._set_started(False)
         self.set_state("IDLE", 0, 0)
+        self._show_voice_input(False)
+        self._show_readiness()
+
+    def _add_page(self, title: str, *widgets: QWidget) -> None:
+        """세로로 긴 내용을 스크롤할 수 있는 탭으로 넣는다."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        content.setObjectName("page")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 10, 6, 0)
+        layout.setSpacing(12)
+        for widget in widgets:
+            layout.addWidget(widget)
+        layout.addStretch(1)
+        scroll.setWidget(content)
+        self.tabs.addTab(scroll, title)
+
+    def _build_heading(self) -> QHBoxLayout:
+        heading = QHBoxLayout()
+        heading.setSpacing(10)
+        icon = QLabel()
+        icon.setPixmap(app_icon().pixmap(28, 28))
+        heading.addWidget(icon)
+        title = QLabel("한국어 튜터 도우미")
+        title.setObjectName("title")
+        heading.addWidget(title)
+        heading.addStretch(1)
+        self.lbl_ready = QLabel()
+        self.lbl_ready.setObjectName("pill")
+        heading.addWidget(self.lbl_ready)
+        self.theme_selector = QComboBox()
+        self.theme_selector.setAccessibleName("화면 테마")
+        for key, name in THEMES.items():
+            self.theme_selector.addItem(name, key)
+        self.theme_selector.setCurrentIndex(self.theme_selector.findData(self.theme))
+        heading.addWidget(self.theme_selector)
+        return heading
+
+    # ── 수업 ─────────────────────────────────────────────────
+    def _build_lesson(self) -> QWidget:
+        """왼쪽에서 예시를 누르면 오른쪽에 답과 걸린 시간이 나오는 한 화면."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 10, 0, 0)
+        layout.setSpacing(12)
+        self.lbl_problem = label(name="problem")
+        self.lbl_problem.hide()
+        layout.addWidget(self.lbl_problem)
+        layout.addWidget(self._build_notice())
+        self.voice_card = self._build_voice()
+        layout.addWidget(self.voice_card)
+
+        self.examples = ExamplePanel()
+        self.examples.chosen.connect(self._send_example)
+        self.response = ResponsePanel()
+        self.response.picked.connect(self.picked)
+        self.response.detail_requested.connect(self.detail_requested)
+        self.response.reset_requested.connect(self.reset_requested)
+        results = QSplitter(Qt.Vertical)
+        results.setHandleWidth(12)
+        results.setChildrenCollapsible(False)
+        results.addWidget(self.response)
+        results.addWidget(self._build_transcript())
+        results.setStretchFactor(0, 4)
+        results.setStretchFactor(1, 1)
+        results.setSizes([560, 130])
+        columns = QSplitter(Qt.Horizontal)
+        columns.setHandleWidth(12)
+        columns.setChildrenCollapsible(False)
+        self.examples.setMinimumWidth(240)
+        self.response.setMinimumWidth(320)
+        columns.addWidget(self.examples)
+        columns.addWidget(results)
+        columns.setStretchFactor(0, 2)
+        columns.setStretchFactor(1, 3)
+        columns.setSizes([380, 620])
+        layout.addWidget(columns, 1)
+        layout.addLayout(self._build_overlay_options())
+        return page
+
+    def _build_notice(self) -> QWidget:
+        """모델을 준비하지 않았을 때 무엇을 해야 하는지 알린다."""
+        self.notice = QFrame()
+        self.notice.setObjectName("notice")
+        row = QHBoxLayout(self.notice)
+        row.setContentsMargins(14, 6, 8, 6)
+        self.lbl_notice = label()
+        row.addWidget(self.lbl_notice, 1)
+        self.btn_open_setup = QPushButton("시작 준비로 가기")
+        self.btn_open_setup.clicked.connect(lambda: self.tabs.setCurrentIndex(0))
+        row.addWidget(self.btn_open_setup)
+        return self.notice
+
+    def _send_example(self, text: str) -> None:
+        """앞 예시가 답과 시간에 섞이지 않도록 대화를 비우고 보낸다."""
+        self.reset_requested.emit()
+        self._set_started(self._simulation_enabled)
+        self.submitted.emit("them", text)
+
+    def set_timing(self, timing: ResponseTiming | None) -> None:
+        self.response.set_timing(timing)
+
+    def show_answer(self, utterance: Utterance, text: str) -> None:
+        self.response.show_answer(utterance, text)
+
+    # ── 준비 상태 ────────────────────────────────────────────
+    def set_pipeline_status(self, statuses: dict[str, str]) -> None:
+        """모델 준비 결과를 창 위쪽과 수업 탭에 반영한다."""
+        self._pipeline_statuses = statuses
+        self._show_readiness()
+
+    def set_pipeline_busy(self, busy: bool) -> None:
+        """준비 중에는 보내도 처리되지 않으므로 예시를 잠근다."""
+        self._pipeline_busy = busy
+        self.examples.setEnabled(not busy)
+        self._show_readiness()
+
+    def _show_readiness(self) -> None:
+        statuses = self._pipeline_statuses.values()
+        failed = [value for value in statuses if value != "준비 완료"]
+        if self._pipeline_busy:
+            text, tone, notice = "모델 준비 중", "warn", "모델을 준비하는 중입니다. 끝나면 예시를 누를 수 있습니다."
+        elif not statuses:
+            text, tone, notice = "모델 준비 전", "", "아직 모델을 준비하지 않았습니다. 서버가 꺼져 있으면 답이 나오지 않습니다."
+        elif failed:
+            text, tone, notice = "준비 실패", "bad", "준비하지 못한 모델이 있습니다. 시작 준비에서 이유를 확인하세요."
+        elif not self.lbl_problem.isHidden():
+            text, tone, notice = "서버 문제", "bad", ""
+        else:
+            text, tone, notice = "준비 완료", "good", ""
+        self.lbl_ready.setText(text)
+        set_mark(self.lbl_ready, "tone", tone)
+        self.lbl_notice.setText(notice)
+        self.notice.setVisible(bool(notice))
 
     def _change_theme(self, index: int) -> None:
-        from .appearance import apply_theme, save_theme
         selected = self.theme_selector.itemData(index)
         try:
             save_theme(selected)
@@ -141,10 +245,12 @@ class ControlWindow(QWidget):
             QMessageBox.warning(self, "테마 저장 실패", f"테마를 저장하지 못했습니다: {exc}")
             return
         apply_theme(QApplication.instance(), self, selected)
+        for rows in (self.list_transcript, self.list_selection):
+            for index in range(rows.count()):
+                self._paint_row(rows.item(index))
 
     def _build_models(self) -> QWidget:
-        box = QGroupBox("AI 서버 모델")
-        lay = QVBoxLayout(box)
+        box, lay, _header = card("AI 서버 모델")
         # 서버 목록 설정이 없으면 서버 줄을 숨기고 시작할 때 정한 서버만 쓴다.
         self.server_row = QWidget()
         server_lay = QHBoxLayout(self.server_row)
@@ -253,59 +359,17 @@ class ControlWindow(QWidget):
     def set_models_error(self, message: str) -> None:
         self.lbl_models.setText("모델 설정 오류: " + message)
 
-    # ── 예시 입력 ────────────────────────────────────────────
-    def _build_examples(self) -> QWidget:
-        """누르면 상대가 한 말로 보내는 예시 목록과 걸린 시간."""
-        box = QGroupBox("예시 입력 (누르면 상대가 한 말로 보냄)")
-        lay = QVBoxLayout(box)
-        row = QHBoxLayout()
-        row.addWidget(QLabel("분류"))
-        self.cmb_category = QComboBox()
-        self.cmb_category.addItem(f"{ALL_EXAMPLES} ({len(EXAMPLES)})", ALL_EXAMPLES)
-        for category in CATEGORIES:
-            count = sum(example.category == category for example in EXAMPLES)
-            self.cmb_category.addItem(f"{category} ({count})", category)
-        self.cmb_category.currentIndexChanged.connect(self._show_examples)
-        row.addWidget(self.cmb_category, 1)
-        lay.addLayout(row)
-        self.list_examples = QListWidget()
-        self.list_examples.setWordWrap(True)
-        self.list_examples.setMinimumHeight(220)
-        self.list_examples.itemClicked.connect(self._send_example)
-        lay.addWidget(self.list_examples)
-        self.lbl_timing = QLabel(TIMING_IDLE)
-        self.lbl_timing.setWordWrap(True)
-        self.lbl_timing.setStyleSheet("font-weight: bold;")
-        lay.addWidget(self.lbl_timing)
-        hint = QLabel("누를 때마다 새 대화로 시작합니다. 시간은 누른 때부터 답이 화면에 나올 때까지입니다.")
-        hint.setWordWrap(True)
-        hint.setStyleSheet("font-size: 11px;")
-        lay.addWidget(hint)
-        self._show_examples()
-        return box
-
-    def _show_examples(self, *_args) -> None:
-        category = self.cmb_category.currentData()
-        self.list_examples.clear()
-        for example in EXAMPLES:
-            if category in (ALL_EXAMPLES, example.category):
-                self.list_examples.addItem(example.text)
-
-    def _send_example(self, item: QListWidgetItem) -> None:
-        """앞 예시가 답과 시간에 섞이지 않도록 대화를 비우고 보낸다."""
-        text = item.text()
-        self.reset_requested.emit()
-        self._set_started(self._simulation_enabled)
-        self.submitted.emit("them", text)
-
-    def set_timing(self, text: str) -> None:
-        self.lbl_timing.setText(text or TIMING_IDLE)
-
     # ── 시뮬레이션 ───────────────────────────────────────────
     def _build_sim(self) -> QWidget:
-        box = QGroupBox("음성 입력 시뮬레이션 (개발자용 · STT 대신 텍스트)")
-        lay = QVBoxLayout(box)
+        box, lay, header = card("대화 시뮬레이션")
+        self.lbl_state = QLabel()
+        self.lbl_state.setObjectName("small")
+        header.addWidget(self.lbl_state)
 
+        lay.addWidget(label(
+            "켜면 수업 탭의 예시로 시작한 대화를 이어서 시험할 수 있습니다. 내가 말하거나 제안을 고르면 "
+            "상대의 다음 말을 자동으로 만듭니다. 그 내용은 대화 기록에만 나옵니다. "
+            "서버가 답하지 못하면 가짜 응답을 보입니다.", "small"))
         self.chk_dev_mode = QCheckBox("개발자 시뮬레이션 켜기")
         self.chk_dev_mode.toggled.connect(self._on_developer_mode_toggled)
         lay.addWidget(self.chk_dev_mode)
@@ -313,7 +377,7 @@ class ControlWindow(QWidget):
         partial_row = QHBoxLayout()
         partial_row.addWidget(QLabel("상대 부분 발화"))
         self.edit_partial = QLineEdit()
-        self.edit_partial.setPlaceholderText("개발자 테스트: 예) 부산에 놀러")
+        self.edit_partial.setPlaceholderText("예) 부산에 놀러")
         self.edit_partial.returnPressed.connect(self._send_partial_preview)
         partial_row.addWidget(self.edit_partial, 1)
         self.btn_partial_preview = QPushButton("미리 예측")
@@ -327,11 +391,10 @@ class ControlWindow(QWidget):
         row2 = QHBoxLayout()
         row2.addWidget(QLabel("내 발화"))
         self.edit_free = QLineEdit()
-        self.edit_free.setPlaceholderText("예시를 누른 뒤 직접 입력… (Enter = 내 발화)")
+        self.edit_free.setPlaceholderText("예시를 누른 뒤 입력하고 Enter")
         self.edit_free.returnPressed.connect(lambda: self._send_free("me"))
         row2.addWidget(self.edit_free, 1)
         self.btn_me = QPushButton("보내기")
-        self.btn_me.setFixedWidth(72)
         self.btn_me.clicked.connect(lambda: self._send_free("me"))
         row2.addWidget(self.btn_me)
         lay.addLayout(row2)
@@ -347,29 +410,21 @@ class ControlWindow(QWidget):
         self.btn_say.clicked.connect(self._say_suggestion)
         row3.addWidget(self.btn_say)
         lay.addLayout(row3)
-        hint = QLabel("‘이대로 말하기’ = 제안을 그대로 발화 → 매칭 경로 검증")
-        hint.setStyleSheet("font-size: 11px;")
-        lay.addWidget(hint)
-        self.lbl_llm_status = QLabel(
-            "LLM · STT: AI 서버 설정 확인 중"
-        )
-        self.lbl_llm_status.setWordWrap(True)
-        self.lbl_llm_status.setStyleSheet("font-size: 11px;")
+        lay.addWidget(label("‘이대로 말하기’는 제안과 똑같이 말한 것으로 처리해 판정을 확인합니다.", "small"))
+        self.mic_test_row = self._build_mic_test()
+        lay.addWidget(self.mic_test_row)
+        self.lbl_llm_status = label("LLM · STT: AI 서버 설정 확인 중", "small")
         lay.addWidget(self.lbl_llm_status)
-        lay.addWidget(self._build_developer_simulation())
+        self.chk_voice = QCheckBox("음성 입력 기능 보이기 (실시간 듣기, 녹음, 마이크)")
+        self.chk_voice.setToolTip("나중에 정식으로 추가할 기능이라 평소에는 숨깁니다.")
+        self.chk_voice.toggled.connect(self._show_voice_input)
+        lay.addWidget(self.chk_voice)
         return box
 
-    def _build_developer_simulation(self) -> QWidget:
-        box = QGroupBox("개발자 옵션 — 자동 상대 응답")
+    def _build_mic_test(self) -> QWidget:
+        box = QWidget()
         lay = QVBoxLayout(box)
-        hint = QLabel(
-            "예시 입력을 누른 뒤 내 입력을 선택하면 상대 응답을 자동 생성합니다. "
-            "응답 원문은 전사에만 표시하고 오버레이에는 다음 선택지만 표시합니다."
-        )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("font-size: 11px;")
-        lay.addWidget(hint)
-
+        lay.setContentsMargins(0, 0, 0, 0)
         mic_row = QHBoxLayout()
         mic_row.addWidget(QLabel("마이크 테스트"))
         self.cmb_mic_role = QComboBox()
@@ -380,10 +435,20 @@ class ControlWindow(QWidget):
         self.btn_mic_test.clicked.connect(self._toggle_microphone_test)
         mic_row.addWidget(self.btn_mic_test)
         lay.addLayout(mic_row)
-        self.lbl_mic_test = QLabel("마이크 테스트 대기")
-        self.lbl_mic_test.setStyleSheet("font-size: 11px;")
+        self.lbl_mic_test = label("마이크 테스트 대기", "small")
         lay.addWidget(self.lbl_mic_test)
         return box
+
+    def _show_voice_input(self, visible: bool) -> None:
+        """음성 관련 조작을 보이거나 숨긴다. 쓰는 중이면 멈출 수 있도록 계속 보인다."""
+        in_use = (self.btn_listen.isChecked() or self.btn_record.isChecked()
+                  or self._mic_test_running or self.setup.monitor.is_running)
+        if in_use and not visible:
+            self.chk_voice.setChecked(True)
+            return
+        self.voice_card.setVisible(visible)
+        self.mic_test_row.setVisible(visible)
+        self.setup.set_voice_visible(visible)
 
     def _on_developer_mode_toggled(self, enabled: bool) -> None:
         self._simulation_enabled = enabled
@@ -459,38 +524,50 @@ class ControlWindow(QWidget):
         self.edit_partial.clear()
         self.set_suggestions([])
         self.list_selection.clear()
+        self.response.clear()
+        if self.list_transcript.count() and self.list_transcript.item(self.list_transcript.count() - 1).data(Qt.UserRole):
+            self._append_row(self.list_transcript, "새 대화", "muted")
 
     # ── 전사 ─────────────────────────────────────────────────
     def _build_transcript(self) -> QWidget:
-        box = QGroupBox("전사 (양방향)")
-        lay = QVBoxLayout(box)
+        box, lay, header = card("대화 기록")
+        hint = QLabel("두 번 누르면 질문으로 처리")
+        hint.setObjectName("small")
+        header.addWidget(hint)
         self.list_transcript = QListWidget()
+        self.list_transcript.setObjectName("transcript")
         self.list_transcript.setWordWrap(True)
         self.list_transcript.itemDoubleClicked.connect(self._promote)
         lay.addWidget(self.list_transcript)
-        hint = QLabel("줄을 더블클릭하면 질문으로 승격합니다 (미탐 복구)")
-        hint.setStyleSheet("font-size: 11px;")
-        lay.addWidget(hint)
         return box
 
     def _promote(self, item: QListWidgetItem) -> None:
-        self.promote_requested.emit(item.data(Qt.UserRole))
+        if item.data(Qt.UserRole):
+            self.promote_requested.emit(item.data(Qt.UserRole))
+
+    def _append_row(self, rows: QListWidget, text: str, tone: str, said: str = "") -> None:
+        """테마 색을 따르는 줄을 더한다. ``said``는 질문으로 다시 보낼 원문이다."""
+        item = QListWidgetItem(text)
+        item.setData(Qt.UserRole, said)
+        item.setData(TONE_ROLE, tone)
+        self._paint_row(item)
+        rows.addItem(item)
+        rows.scrollToBottom()
+
+    def _paint_row(self, item: QListWidgetItem) -> None:
+        item.setForeground(QColor(COLORS[self.theme][item.data(TONE_ROLE)]))
 
     # ── 선택 판정 ────────────────────────────────────────────
     def _build_selection(self) -> QWidget:
         """내 발화가 어느 제안으로 판정되었는지, 그 근거와 반복 감점을 보여준다."""
-        box = QGroupBox("선택 판정 · 반복 패널티")
-        lay = QVBoxLayout(box)
+        box, lay, _header = card("선택 판정과 반복 감점")
         self.list_selection = QListWidget()
         self.list_selection.setWordWrap(True)
+        self.list_selection.setMinimumHeight(180)
         lay.addWidget(self.list_selection)
-        hint = QLabel(
-            "제안 줄의 p=값은 반복 감점입니다. 값이 클수록 최근에 이미 나온 슬롯이며 "
-            "뒤로 밀립니다. 판정 줄의 점수는 내 발화와의 유사도입니다."
-        )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("font-size: 11px;")
-        lay.addWidget(hint)
+        lay.addWidget(label(
+            "제안 줄의 p=값은 반복 감점입니다. 값이 클수록 최근에 이미 나온 내용이라 뒤로 밀립니다. "
+            "판정 줄의 점수는 내 발화와의 유사도입니다.", "small"))
         return box
 
     def show_offered(self, suggestions: list) -> None:
@@ -501,7 +578,7 @@ class ControlWindow(QWidget):
         for item in suggestions:
             mark = f" p={item.penalty:.2f}" if getattr(item, "penalty", 0.0) else ""
             parts.append(f"{item.index}. {item.text}[{item.intent}]{mark}")
-        self._append_selection("제안  " + "   ".join(parts), Qt.GlobalColor.darkGray)
+        self._append_selection("제안  " + "   ".join(parts), "muted")
 
     def show_selection_report(self, report: SelectionReport) -> None:
         via = "클릭" if report.via == "click" else "발화 대조"
@@ -510,89 +587,72 @@ class ControlWindow(QWidget):
                 f"판정  그 외 — 임계 {report.threshold:.2f} 미달 "
                 f"(최고 {report.score:.2f}) · {via}"
             )
-            color = Qt.GlobalColor.darkRed
+            tone = "bad"
         else:
             head = (
                 f"판정  {report.chosen_index}. {report.chosen_text} "
                 f"— 점수 {report.score:.2f} ≥ {report.threshold:.2f} · {via}"
             )
-            color = Qt.GlobalColor.darkGreen
-        self._append_selection(f"나  “{report.said}”", Qt.GlobalColor.darkCyan)
-        self._append_selection(head, color)
+            tone = "good"
+        self._append_selection(f"나  “{report.said}”", "accent")
+        self._append_selection(head, tone)
         for candidate in report.candidates:
             item = candidate.suggestion
             self._append_selection(
                 f"    {item.index}. {item.text}[{item.intent}]  {candidate.score:.2f}",
-                Qt.GlobalColor.gray,
+                "muted",
             )
 
-    def _append_selection(self, text: str, color) -> None:
-        row = QListWidgetItem(text)
-        row.setForeground(color)
-        self.list_selection.addItem(row)
-        self.list_selection.scrollToBottom()
+    def _append_selection(self, text: str, tone: str) -> None:
+        self._append_row(self.list_selection, text, tone)
 
     # ── 옵션 ─────────────────────────────────────────────────
-    def _build_options(self) -> QWidget:
-        box = QGroupBox("오버레이")
-        lay = QVBoxLayout(box)
-
+    def _build_overlay_options(self) -> QHBoxLayout:
         row = QHBoxLayout()
+        row.setSpacing(16)
+        name = QLabel("통화 오버레이")
+        name.setObjectName("small")
+        row.addWidget(name)
         chk_show = QCheckBox("표시")
         chk_show.setChecked(True)
         chk_show.toggled.connect(self.overlay_visible)
         row.addWidget(chk_show)
-
         chk_top = QCheckBox("항상 위")
         chk_top.setChecked(True)
         chk_top.toggled.connect(self.overlay_on_top)
         row.addWidget(chk_top)
-
-        row.addWidget(QLabel("투명도"))
+        row.addStretch(1)
+        row.addWidget(QLabel("불투명도"))
         self.sld = QSlider(Qt.Horizontal)
+        self.sld.setAccessibleName("오버레이 불투명도")
         self.sld.setRange(35, 100)
         self.sld.setValue(96)
+        self.sld.setFixedWidth(160)
         self.lbl_op = QLabel("96%")
+        self.lbl_op.setMinimumWidth(36)
         self.sld.valueChanged.connect(self._on_opacity)
-        row.addWidget(self.sld, 1)
+        row.addWidget(self.sld)
         row.addWidget(self.lbl_op)
-        lay.addLayout(row)
+        return row
 
-        row2 = QHBoxLayout()
-        btn_detail = QPushButton("자세히 실행")
-        btn_detail.clicked.connect(self.detail_requested)
-        row2.addWidget(btn_detail)
-        btn_reset = QPushButton("대화 초기화")
-        btn_reset.clicked.connect(self.reset_requested)
-        row2.addWidget(btn_reset)
-        row2.addStretch(1)
-        lay.addLayout(row2)
-
+    def _build_voice(self) -> QWidget:
+        box, lay, _header = card("음성 입력")
         row_listen = QHBoxLayout()
         self.btn_listen = QPushButton("실시간 듣기 시작")
         self.btn_listen.setCheckable(True)
         self.btn_listen.toggled.connect(self._toggle_listening)
         row_listen.addWidget(self.btn_listen)
-        self.lbl_listen = QLabel("듣지 않음 · 헤드폰 사용 권장")
-        self.lbl_listen.setWordWrap(True)
-        self.lbl_listen.setStyleSheet("font-size: 11px;")
+        self.lbl_listen = label("듣지 않음 · 헤드폰 사용 권장", "small")
         row_listen.addWidget(self.lbl_listen, 1)
         lay.addLayout(row_listen)
-        self.lbl_problem = QLabel()
-        self.lbl_problem.setWordWrap(True)
-        self.lbl_problem.hide()
-        lay.addWidget(self.lbl_problem)
-
-        row3 = QHBoxLayout()
+        row_record = QHBoxLayout()
         self.btn_record = QPushButton("대화 녹음 시작")
         self.btn_record.setCheckable(True)
         self.btn_record.toggled.connect(self._toggle_recording)
-        row3.addWidget(self.btn_record)
-        self.lbl_recording = QLabel("녹음 안 함")
-        self.lbl_recording.setWordWrap(True)
-        self.lbl_recording.setStyleSheet("font-size: 11px;")
-        row3.addWidget(self.lbl_recording, 1)
-        lay.addLayout(row3)
+        row_record.addWidget(self.btn_record)
+        self.lbl_recording = label("녹음 안 함", "small")
+        row_record.addWidget(self.lbl_recording, 1)
+        lay.addLayout(row_record)
         return box
 
     def _on_opacity(self, value: int) -> None:
@@ -665,6 +725,7 @@ class ControlWindow(QWidget):
         """수업 중 서버 문제와 해결 방법을 보여 주고, 해결되면 감춘다."""
         self.lbl_problem.setText(f"서버 문제: {message}" if message else "")
         self.lbl_problem.setVisible(bool(message))
+        self._show_readiness()
 
     def set_llm_status(self, status: str) -> None:
         self._llm_status_text = status
@@ -704,18 +765,14 @@ class ControlWindow(QWidget):
     # ── 컨트롤러 시그널 수신 ─────────────────────────────────
     def add_transcript(self, utt: Utterance) -> None:
         if utt.source == "me":
-            label = f"[나·{utt.lang}]  {utt.text}"
-        else:
-            badge = {"question": "질문", "chat": "대화", "noise": "노이즈"}[utt.kind]
-            label = f"[상대·{utt.lang}·{badge}]  {utt.text}"
-        item = QListWidgetItem(label)
-        item.setData(Qt.UserRole, utt.text)
-        if utt.source == "me":
-            item.setForeground(Qt.GlobalColor.darkCyan)
-        self.list_transcript.addItem(item)
-        self.list_transcript.scrollToBottom()
+            self._append_row(self.list_transcript, f"나  {utt.text}", "accent", utt.text)
+            return
+        kind = {"question": "질문", "chat": "대화", "noise": "노이즈"}[utt.kind]
+        self._append_row(self.list_transcript, f"상대 · {kind}  {utt.text}", "text", utt.text)
+        self.response.show_counterpart(utt)
 
-    def set_suggestions(self, suggestions: list, active: bool = True) -> None:
+    def set_suggestions(self, suggestions: list[Suggestion], active: bool = True) -> None:
+        self.response.set_suggestions(suggestions, active)
         self._pending = suggestions
         self._suggestions_active = active
         self.lbl_suggestions.setText("제안")
@@ -738,8 +795,9 @@ class ControlWindow(QWidget):
             and self._started
         )
 
-    def mark_suggestions_resolved(self) -> None:
-        """선택 완료 뒤 마지막 제안을 비활성 상태로 보존한다."""
+    def mark_suggestions_resolved(self, index: int) -> None:
+        """선택 완료 뒤 고른 항목을 표시하고 마지막 제안을 비활성 상태로 보존한다."""
+        self.response.mark_chosen(index)
         if not self._pending:
             return
         self._suggestions_active = False
@@ -748,4 +806,4 @@ class ControlWindow(QWidget):
         self.btn_say.setEnabled(False)
 
     def set_state(self, state: str, pending: int, chosen: int) -> None:
-        self.lbl_state.setText(f"state={state}   pending={pending}   chosen={chosen}")
+        self.lbl_state.setText(f"상태 {state} · 대기 제안 {pending} · 고른 제안 {chosen}")

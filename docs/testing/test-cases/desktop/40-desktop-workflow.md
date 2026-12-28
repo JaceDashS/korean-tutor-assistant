@@ -92,11 +92,25 @@
 
 - Frozen validation: 새 Windows EXE를 Python 경로 없이 다른 작업 폴더에서 두 번 실행했다. 각각 light와 dark 저장값 복원, 세 탭, 런타임 아이콘, 포함 지식 자료, STT 미적재를 확인하고 두 화면을 검토했다. EXE의 RT ICON 7개가 소스 ICO의 PNG 데이터와 바이트 단위로 일치했다. 실제 작업 표시줄 아이콘의 육안 검사는 포함하지 않는다.
 
+## Lesson On One Screen
+
+- Input: 준비가 끝난 앱과 답변, 제안을 모두 내는 판단 및 생성 엔진.
+- Steps: 수업 탭에서 예시를 누르고 답이 나온 뒤 2번 제안을 누른다. 이어서 답이 필요 없는 말, 판단 서버 오류, 새 대화를 차례로 확인한다.
+- Expected result: 처리 중에는 시간이 흐르고, 끝나면 답변, 총 시간, 네 카드가 같은 화면에 나온다. 고른 카드만 표시된다. 답이 없으면 이유가 나오고, 서버 오류는 창 위쪽 상태에도 나온다. 새 대화는 모두 지운다.
+- Test: `tests/test_desktop_ui.py`의 `test_lesson_shows_answer_time_and_choices_on_one_screen`.
+
+## Hidden Voice Input
+
+- Input: 새로 연 앱.
+- Steps: 음성 관련 조작이 숨겨졌는지 보고, 개발자 도구에서 보이게 한 뒤 듣는 중에 다시 숨기려 한다.
+- Expected result: 처음에는 듣기, 녹음, 입력 테스트가 보이지 않는다. 듣는 중에는 멈출 수 있도록 계속 보인다.
+- Test: `tests/test_desktop_ui.py`의 `test_lesson_shows_answer_time_and_choices_on_one_screen`.
+
 ## Clicked Example Input
 
 - Input: 예시 목록의 같은 문장을 두 번 누르고, 일본어 분류로 바꿔 다른 문장을 누른다.
 - Steps: 각 클릭에서 보낸 신호와 입력칸 상태를 확인한다.
-- Expected result: 클릭마다 대화를 비우고 상대 발화로 한 번만 보낸다. 분류를 바꾸면 해당 문장만 보인다. 개발자 시뮬레이션을 켠 때만 내 발화 입력칸이 열린다.
+- Expected result: 클릭마다 대화를 비우고 상대 발화로 한 번만 보낸다. 분류를 바꾸면 해당 문장만 보인다. 개발자 시뮬레이션을 켠 때만 내 발화 입력칸이 열린다. 모델 준비 중에는 눌러도 보내지 않는다.
 - Test: `tests/test_desktop_ui.py`의 `test_clicked_example_starts_a_new_conversation_every_time`.
 
 ## Example Coverage

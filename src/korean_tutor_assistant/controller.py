@@ -85,7 +85,7 @@ class Controller(QObject):
     recording_error = Signal(str)
     llm_status = Signal(str)
     llm_error = Signal(str)
-    timing_changed = Signal(str)               # 입력부터 응답까지 걸린 시간
+    timing_changed = Signal(object)            # ResponseTiming, 초기화하면 None
     service_problem = Signal(str)              # 수업 화면에 보일 서버 문제, 해결되면 빈 문자열
     stt_status = Signal(str)
     stt_error = Signal(str)
@@ -436,7 +436,7 @@ class Controller(QObject):
                 logger.info("response timing total=%.2f steps=%s load=%.2f failed=%s mocked=%s", timing.ended,
                             {name: round(value, 2) for name, value in timing.steps.items()},
                             timing.load_seconds, timing.failed, timing.mocked)
-        self.timing_changed.emit(timing.describe())
+        self.timing_changed.emit(timing)
 
     def _is_current(self, request_id: tuple[str, int]) -> bool:
         channel, generation = request_id
@@ -572,7 +572,7 @@ class Controller(QObject):
             self._timing = ResponseTiming()
         self._route(utt, preview_suggestions=preview_suggestions)
         if utt.source == "them" and self._timing is not None:
-            self.timing_changed.emit(self._timing.describe())
+            self.timing_changed.emit(self._timing)
         self.state_changed.emit(self.conv.state.value)
 
     def submit_partial(self, source: str, text: str, *, final: bool = False) -> None:
@@ -890,7 +890,7 @@ class Controller(QObject):
     def reset(self) -> None:
         self._invalidate_llm()
         self._timing = None
-        self.timing_changed.emit("")
+        self.timing_changed.emit(None)
         self._clear_partial_preview()
         self.conv.discard()
         self.last_question = None
